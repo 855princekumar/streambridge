@@ -1,0 +1,136 @@
+# StreamBridge
+
+![Python](https://img.shields.io/badge/python-3.9%20to%203.13-3776AB?logo=python&logoColor=white)
+![Raspberry Pi](https://img.shields.io/badge/edge-Raspberry%20Pi-A22846?logo=raspberrypi&logoColor=white)
+![FFmpeg](https://img.shields.io/badge/decoder-PyAV%20(FFmpeg)-007808?logo=ffmpeg&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-16a34a)
+
+Watch the RTSP cameras on an edge node's network from anywhere, in the browser,
+without a VPN on the viewer's side and without opening a port at the site.
+
+StreamBridge runs on the node (a Raspberry Pi or any Linux box). It pulls a
+camera's RTSP stream **only while someone watches**, scales it down and serves it
+as MJPEG, which every browser shows without a plugin. A fleet controller in
+front of it (it was built for [EdgeShell](https://github.com/855princekumar))
+signs people in, decides who may watch, and forwards the page and the video
+over the VPN it already has to the node.
+
+```
+camera (RTSP, site LAN or Wi-Fi) --> StreamBridge on the node --> fleet controller --> browser
+                                      pulls only while watched      sign-in, roles, log
+```
+
+## What it does
+
+- **Several cameras per node** (8 by default), added on its page: name, address on
+  the node's network, user, password, stream path. Presets for TP-Link Tapo,
+  Hikvision, Dahua and Reolink pick the camera's lighter second stream.
+- **On demand**: a camera is pulled only while someone watches it (or a
+  snapshot is asked for) and stops 30 s after the last viewer leaves. One
+  decoder per camera, shared by every viewer.
+- **Light on the node**: frames are scaled to 640 px wide at 10 per second
+  (about 15 KB a frame, 1.2 Mbit/s per viewer). A Pi 3 or a Zero 2 copes with a
+  camera's second stream.
+- **Recovers by itself**: every read has a timeout; a camera that drops is shown
+  offline with the reason, and the stream comes back on its own when the camera
+  does.
+- **Says what is wrong** in words: wrong user or password (Tapo: the camera
+  account, not the TP-Link account), no stream at that path, RTSP turned off,
+  no answer from that address.
+- **Test** button: try the settings and get one picture before saving.
+- Snapshot, full screen, play all and stop all, and a hidden browser tab stops
+  its streams.
+
+## Security
+
+- Every request but `/health` must carry the shared token (header
+  `X-StreamBridge-Token`), made on first start and kept in the app's data
+  folder. The fleet controller adds it after its own sign-in and role check;
+  browsers never hold it. Without the controller, nobody gets in: there is no
+  default login to forget to change.
+- Changes need the header `X-Requested-With: streambridge`, which another site
+  cannot make a browser send (no cross-site requests).
+- Camera passwords stay in `cameras.json` (mode 600, folder 700). The browser
+  only learns whether one is set; logs show addresses without credentials;
+  decoding is in-process with PyAV, so the password is on no command line.
+- User and password are percent-encoded into the RTSP address, so characters
+  like `@ # / :` in them cannot change where it points. Loopback, multicast and
+  link-local addresses are refused.
+- A strict Content-Security-Policy: no inline script or style, no framing.
+- StreamBridge needs no root, changes nothing on the system and touches no
+  network setting. See [SECURITY.md](SECURITY.md).
+
+## Install
+
+### As an EdgeShell app (recommended)
+
+Upload `streambridge-VERSION.esapp` (from the release, or `python tools/pack.py`)
+on EdgeShell's **Apps** page and roll it out to the nodes that have cameras.
+It is never installed by itself. Each node runs it as its own sandboxed
+service `es-streambridge` with its own user and Python environment; rollback
+and removal are one click.
+
+### By hand
+
+```bash
+python3 -m venv venv && . venv/bin/activate
+pip install -r requirements.txt
+SB_TOKEN=$(openssl rand -hex 32) APP_DATA=./data python run.py
+```
+
+Then put a reverse proxy in front that signs users in and adds the token header.
+
+## Settings (environment)
+
+| Name | Default | |
+| --- | --- | --- |
+| `SB_PORT` | 8090 | listening port |
+| `SB_HOST` | 0.0.0.0 | listening address (bind to the VPN address to narrow it) |
+| `SB_WIDTH` | 640 | frame width in pixels (160 to 1920) |
+| `SB_FPS` | 10 | frames per second (1 to 25) |
+| `SB_QUALITY` | 6 | JPEG quantiser, 2 (best) to 20 (smallest) |
+| `SB_IDLE_S` | 30 | stop pulling a camera this long after the last viewer |
+| `SB_MAX_CAMERAS` | 8 | cameras per node |
+| `SB_MAX_VIEWERS` | 6 | viewers per camera |
+| `SB_TOKEN` | made on first start | the shared token, if you set it yourself |
+| `APP_DATA` | `./data` | where cameras and the token are kept |
+
+## Cameras
+
+| Make | Stream path (light / main) | Notes |
+| --- | --- | --- |
+| TP-Link Tapo | `stream2` / `stream1` | Turn on the camera account in the Tapo app (Camera settings, Advanced settings, Camera account) |
+| Hikvision | `Streaming/Channels/102` / `101` | |
+| Dahua, Amcrest | `cam/realmonitor?channel=1&subtype=1` / `subtype=0` | |
+| Reolink | `h264Preview_01_sub` / `h264Preview_01_main` | |
+
+Cameras join the site's Wi-Fi or LAN as usual; the node only needs to reach
+them. Most cameras work on 2.4 GHz only. Making the node itself a Wi-Fi hotspot
+for cameras is a separate, deliberate choice: read [docs/HOTSPOT.md](docs/HOTSPOT.md).
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt waitress
+ruff check . && python -m pytest -q tests      # unit tests, no camera needed
+python tests/e2e.py                            # end to end with Docker: a simulated camera
+python tools/pack.py                           # dist/streambridge-VERSION.esapp
+```
+
+The end-to-end test runs MediaMTX with a password full of awkward characters,
+streams a 720p H.264 test pattern into it, runs StreamBridge in Python 3.11 (as
+on Raspberry Pi OS Bookworm) and checks the guard, the camera test, a live
+640 px stream, a snapshot, the stop when nobody watches, recovery after the
+camera drops, and that the password is in no log and on no command line. CI
+runs all of it on every push.
+
+## History
+
+StreamBridge 2 is a rewrite of the 1.x installer scripts. The relay idea
+stayed; what went: the hotspot that took over the Pi's Wi-Fi by default, the
+web terminal, OS user and password management, and every other system control
+(a fleet controller does those, with roles and an audit log).
+
+## License
+
+MIT

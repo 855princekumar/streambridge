@@ -1,0 +1,31 @@
+# Security
+
+## Reporting
+
+Report a vulnerability privately through GitHub's **Security, Report a
+vulnerability** on this repository. Please do not open a public issue for it.
+
+## The design
+
+StreamBridge holds camera passwords and shows what cameras see, so it is built
+to expose as little as possible:
+
+| Concern | What StreamBridge does |
+| --- | --- |
+| Who can watch | Every request but `/health` needs the shared token, which a fleet controller adds after its own sign-in and role check. There is no login of its own and no default password. |
+| Cross-site requests | Changes need `X-Requested-With: streambridge`; browsers cannot send it from another site without a CORS approval StreamBridge never gives. |
+| Camera passwords | Kept in `$APP_DATA/cameras.json` (mode 600, folder 700). Never sent to the browser, never logged, never on a command line (PyAV decodes in-process). |
+| Where requests go | Only RTSP to the address given for a camera; loopback, multicast and link-local addresses are refused; user and password are percent-encoded so they cannot change the target. |
+| The page | Content-Security-Policy with no inline script or style, no framing, no form posts; `nosniff`; API answers not cached. |
+| The node | Runs as an unprivileged user (as an EdgeShell app: its own user, read-only code, writable data folder only, `NoNewPrivileges`). It changes no system or network setting. |
+| Load | Cameras are pulled only while watched; viewers per camera and cameras per node are capped; a stream ends after an hour (the page reconnects). |
+
+## Known limits
+
+- MJPEG over HTTP is not encrypted by StreamBridge: run it behind the
+  controller's HTTPS and over a VPN, never exposed to the internet directly.
+- Without PyAV, the fallback to a system `ffmpeg` puts the RTSP address with
+  its password on ffmpeg's command line, readable by root and by StreamBridge's
+  own user. Install PyAV (it is in `requirements.txt`).
+- Anyone holding the token can watch every camera of that node: keep it in the
+  data folder and in the controller only.

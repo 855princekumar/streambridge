@@ -1,0 +1,14 @@
+{
+  "name": "streambridge",
+  "version": "2.0.0",
+  "description": "Camera relay: RTSP cameras on this node's network, watched in the browser through EdgeShell, pulled only while someone watches",
+  "run": "python run.py",
+  "requirements": "requirements.txt",
+  "env": {"SB_PORT": "8090", "SB_WIDTH": "640", "SB_FPS": "10", "SB_IDLE_S": "30", "PYTHONDONTWRITEBYTECODE": "1"},
+  "health": {"within_s": 30, "http": "http://127.0.0.1:8090/health"},
+  "stable_after_s": 600,
+  "ports": [8090],
+  "memory_max": "300M",
+  "cpu_quota": "90%",
+  "restart_sec": 5
+}

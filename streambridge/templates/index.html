@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cameras · StreamBridge</title>
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">StreamBridge <small>cameras of this node</small></div>
+  <div class="actions">
+    <button type="button" class="btn" id="playAll">Play all</button>
+    <button type="button" class="btn" id="stopAll">Stop all</button>
+    <button type="button" class="btn primary" id="addBtn">Add camera</button>
+  </div>
+</header>
+<p class="note">Each camera is pulled only while someone watches it and stops {{ idle }} seconds after the last viewer.
+  Frames are {{ width }} px wide at {{ fps }} per second (decoder: {{ decoder }}).</p>
+<main id="grid" class="grid" aria-live="polite"></main>
+<p class="empty" id="empty" hidden>No camera yet. <b>Add camera</b> with its address on this node's network, its user and password, and the stream path (for a Tapo camera, <code>stream2</code> is the lighter stream).</p>
+
+<div class="overlay" id="dlg" hidden>
+  <form class="dialog" id="form" autocomplete="off" novalidate>
+    <h2 id="dlgTitle">Add camera</h2>
+    <label>Name <input name="name" maxlength="48" required placeholder="Gate"></label>
+    <label>Make <select name="brand" id="brand">
+      {% for key, p in presets.items() %}<option value="{{ key }}" data-path="{{ p.path }}">{{ p.label }}</option>{% endfor %}
+    </select></label>
+    <div class="row">
+      <label class="grow">Address <input name="host" maxlength="253" required placeholder="192.168.1.40"></label>
+      <label class="small">Port <input name="port" type="number" min="1" max="65535" value="554"></label>
+    </div>
+    <label>Stream path <input name="path" maxlength="200" placeholder="stream2"></label>
+    <div class="row">
+      <label class="grow">User <input name="username" maxlength="64" autocomplete="off"></label>
+      <label class="grow">Password <input name="password" type="password" maxlength="128" autocomplete="new-password" id="pw"></label>
+    </div>
+    <label class="check" id="clearRow" hidden><input type="checkbox" name="clear_password"> Remove the saved password</label>
+    <p class="hint">Tapo: turn on the camera account in the Tapo app (Camera settings, Advanced settings, Camera account) and use that user and password here, not the TP-Link account.</p>
+    <p class="msg" id="formMsg" role="status"></p>
+    <div class="buttons">
+      <button type="button" class="btn danger" id="delBtn" hidden>Remove</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" id="testBtn">Test</button>
+      <button type="button" class="btn" id="cancelBtn">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</div>
+<footer class="foot">StreamBridge {{ version }}</footer>
+<script src="static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+name: CI
+
+# Every push and pull request: lint with security rules, unit tests on every
+# supported Python, a secret scan of the whole history, and the end-to-end
+# test against a simulated camera (MediaMTX with a password, a 720p H.264 test
+# pattern, StreamBridge in Python 3.11 as on Raspberry Pi OS Bookworm).
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (ruff, security rules)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.8.6
+      - run: ruff check .
+      - name: No em dash anywhere
+        run: "! grep -rnP '\\x{2014}' --include='*.py' --include='*.md' --include='*.html' --include='*.js' --include='*.css' --include='*.json' --include='*.yml' ."
+
+  test:
+    name: Unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.9", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements-dev.txt waitress
+      - run: python -m pytest -q tests
+
+  secrets:
+    name: Secret scan (full history)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7  # v2.3.9, pinned
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  e2e:
+    name: End to end (simulated camera)
+    needs: [lint, test]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tests/e2e.py
+
+  package:
+    name: EdgeShell app package (.esapp)
+    needs: [e2e]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack
+        run: python tools/pack.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: streambridge-esapp
+          path: dist/*.esapp

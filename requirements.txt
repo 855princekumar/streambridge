@@ -1,0 +1,5 @@
+Flask>=3.0,<4
+waitress>=3.0.1,<4
+# PyAV: FFmpeg inside the package (no system ffmpeg, no password on a command line).
+# 18.1.1 is the newest with Python 3.11 wheels for 64-bit and 32-bit Raspberry Pi OS (Bookworm).
+av==18.1.1

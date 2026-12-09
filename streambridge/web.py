@@ -1,0 +1,212 @@
+"""The web side: the camera page, a small JSON API, MJPEG streams and snapshots.
+
+Every request but /health must carry the shared token in X-StreamBridge-Token.
+The fleet controller adds it after its own sign-in and role check, so a
+browser never holds it and nothing reaches the cameras around the controller.
+Changes (POST, PUT, DELETE) must also carry X-Requested-With: streambridge, a
+header another site cannot make a browser send.
+
+Links are relative: the page works at / when run by hand and at
+/camera/<node>/ behind the controller.
+"""
+import hmac
+import logging
+import threading
+import time
+
+from flask import Flask, Response, abort, jsonify, render_template, request
+
+from . import config, relay, store
+
+log = logging.getLogger('streambridge.web')
+BOUNDARY = 'sbframe'
+MAX_VIEW_S = 3600            # a stream ends after an hour; the page reconnects by itself
+KEEPALIVE_S = 5              # resend the last frame this often when nothing new came
+
+
+def create_app(token=None, relays=None):
+    app = Flask(__name__)
+    app.config['MAX_CONTENT_LENGTH'] = 16 * 1024
+    token = token or config.token()
+    relays = relays or relay.Relays()
+    app.extensions['relays'] = relays
+
+    @app.before_request
+    def _guard():
+        if request.path == '/health':
+            return None
+        given = request.headers.get('X-StreamBridge-Token', '')
+        if not given or not hmac.compare_digest(given.encode(), token.encode()):
+            abort(401)
+        if request.method not in ('GET', 'HEAD') and request.headers.get('X-Requested-With') != 'streambridge':
+            abort(403)
+        return None
+
+    @app.after_request
+    def _headers(resp):
+        resp.headers['X-Content-Type-Options'] = 'nosniff'
+        resp.headers['Referrer-Policy'] = 'same-origin'
+        resp.headers['Content-Security-Policy'] = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; "
+                                                   "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; "
+                                                   "base-uri 'none'; form-action 'none'")
+        if request.path.startswith('/api/') or request.path.endswith('.jpg'):
+            resp.headers['Cache-Control'] = 'no-store'
+        return resp
+
+    @app.errorhandler(401)
+    def _e401(_):
+        return jsonify({'success': False, 'message': 'Open the cameras through EdgeShell.'}), 401
+
+    @app.errorhandler(403)
+    def _e403(_):
+        return jsonify({'success': False, 'message': 'Refused.'}), 403
+
+    @app.errorhandler(404)
+    def _e404(_):
+        return jsonify({'success': False, 'message': 'No such camera.'}), 404
+
+    @app.errorhandler(413)
+    def _e413(_):
+        return jsonify({'success': False, 'message': 'Too large.'}), 413
+
+    # ------------------------------------------------------------ pages
+    @app.get('/health')
+    def health():
+        return jsonify({'ok': True, 'version': config.VERSION})
+
+    @app.get('/')
+    def index():
+        return render_template('index.html', version=config.VERSION, presets=store.PRESETS,
+                               decoder=relay.decoder()[0], width=config.WIDTH, fps=config.FPS, idle=config.IDLE_S)
+
+    # ------------------------------------------------------------ cameras
+    @app.get('/api/cameras')
+    def cameras():
+        st = relays.status()
+        return jsonify({'success': True, 'cameras': [dict(store.public(c), status=st.get(c['id'], {'state': 'idle'}))
+                                                     for c in store.all_cameras()],
+                        'max': config.MAX_CAMERAS, 'presets': store.PRESETS})
+
+    def _body():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            abort(Response('{"success": false, "message": "Send JSON."}', 400, mimetype='application/json'))
+        return data
+
+    @app.post('/api/cameras')
+    def add():
+        try:
+            c = store.add(_body())
+        except store.Invalid as e:
+            return jsonify({'success': False, 'message': str(e)}), 400
+        log.info('camera %s added: %s', c['id'], store.rtsp_url(c, False))
+        return jsonify({'success': True, 'camera': store.public(c)}), 201
+
+    @app.put('/api/cameras/<cam_id>')
+    def update(cam_id):
+        try:
+            c = store.update(cam_id, _body())
+        except store.Invalid as e:
+            return jsonify({'success': False, 'message': str(e)}), 400
+        if c is None:
+            abort(404)
+        relays.drop(cam_id)                       # the next viewer connects with the new settings
+        log.info('camera %s changed: %s', cam_id, store.rtsp_url(c, False))
+        return jsonify({'success': True, 'camera': store.public(c)})
+
+    @app.delete('/api/cameras/<cam_id>')
+    def remove(cam_id):
+        if not store.remove(cam_id):
+            abort(404)
+        relays.drop(cam_id)
+        log.info('camera %s removed', cam_id)
+        return jsonify({'success': True})
+
+    @app.post('/api/cameras/test')
+    def test():
+        """Try settings without saving: the first frame within 20 s, or why not."""
+        data = _body()
+        old = store.get(str(data.get('id') or '')) if data.get('id') else None
+        try:
+            cam = store.clean(data, old)
+        except store.Invalid as e:
+            return jsonify({'success': False, 'message': str(e)}), 400
+        ok, message = probe(cam)
+        return jsonify({'success': ok, 'message': message})
+
+    @app.get('/api/status')
+    def status():
+        return jsonify({'success': True, 'version': config.VERSION, 'decoder': relay.decoder()[0],
+                        'cameras': relays.status()})
+
+    # ------------------------------------------------------------ video
+    def _relay_for(cam_id):
+        if store.get(cam_id) is None:
+            abort(404)
+        return relays.get(cam_id)
+
+    @app.get('/stream/<cam_id>.mjpg')
+    def stream(cam_id):
+        r = _relay_for(cam_id)
+        if not r.acquire():
+            return jsonify({'success': False, 'message': f'{config.MAX_VIEWERS} people are watching this camera already.'}), 503
+
+        def frames():
+            seq, sent, started, last = 0, None, time.monotonic(), time.monotonic()
+            try:
+                while time.monotonic() - started < MAX_VIEW_S:
+                    seq, jpeg = r.wait_frame(seq, KEEPALIVE_S)
+                    if jpeg is None:
+                        if sent is None or time.monotonic() - last < KEEPALIVE_S:
+                            continue
+                        jpeg = sent                      # keep the connection alive
+                    sent, last = jpeg, time.monotonic()
+                    yield (b'--' + BOUNDARY.encode() + b'\r\nContent-Type: image/jpeg\r\nContent-Length: '
+                           + str(len(jpeg)).encode() + b'\r\n\r\n' + jpeg + b'\r\n')
+            finally:
+                r.release()
+        resp = Response(frames(), mimetype=f'multipart/x-mixed-replace; boundary={BOUNDARY}')
+        resp.headers['Cache-Control'] = 'no-store'
+        resp.headers['X-Accel-Buffering'] = 'no'         # nginx: pass frames on at once
+        return resp
+
+    @app.get('/snapshot/<cam_id>.jpg')
+    def snapshot(cam_id):
+        r = _relay_for(cam_id)
+        if not r.acquire():
+            return jsonify({'success': False, 'message': 'Too many viewers.'}), 503
+        try:
+            _, jpeg = r.wait_frame(0 if r.frame is None else r.seq - 1, 20)
+        finally:
+            r.release()
+        if jpeg is None:
+            st = r.status()
+            return jsonify({'success': False, 'message': st.get('error') or 'No picture from the camera in 20 s.'}), 504
+        resp = Response(jpeg, mimetype='image/jpeg')
+        resp.headers['Content-Disposition'] = f'inline; filename=camera-{cam_id}-{time.strftime("%Y%m%d-%H%M%S")}.jpg'
+        return resp
+
+    return app
+
+
+def probe(cam, timeout=20):
+    """(ok, message): whether the camera gives a frame with these settings."""
+    kind, frames = relay.decoder()
+    stop, out = threading.Event(), {}
+
+    def run():
+        try:
+            for jpeg in frames(store.rtsp_url(cam), stop):
+                out['jpeg'] = jpeg
+                break
+        except Exception as e:                     # noqa: BLE001 - reported in words
+            out['error'] = relay.explain(e, cam)
+        finally:
+            stop.set()
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(timeout)
+    stop.set()
+    if 'jpeg' in out:
+        return True, f'Picture received ({len(out["jpeg"]) // 1024} KB frame, decoder {kind}).'
+    return False, out.get('error') or f'No picture within {timeout} s.'
