@@ -49,7 +49,9 @@ def explain(err, cam):
         return f'{where} cannot be reached from this node'
     if 'no video' in t:
         return 'the stream has no video'
-    return scrub(err)
+    # anything else: a fixed text for the page; only the error's type goes to the log
+    log.warning('camera at %s: %s', where, type(err).__name__)
+    return 'the camera did not give a picture (see the node log for the error type)'
 
 
 def _even(n):
@@ -222,7 +224,7 @@ class Relay:
                 self._set('removed')
                 return
             self._set('connecting')
-            log.info('camera %s: connecting to %s (%s)', self.cam_id, store.rtsp_url(cam, False), kind)
+            log.info('camera %s: connecting to %s (%s)', self.cam_id, store.where(cam['host'], cam['port'], cam['path']), kind)
             got = False
             try:
                 for jpeg in frames(store.rtsp_url(cam), self._stop):
