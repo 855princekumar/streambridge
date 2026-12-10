@@ -95,9 +95,9 @@ def test_the_address_is_encoded_so_a_password_cannot_redirect_it(sb):
                                          ('host', '224.0.0.1'), ('host', 'bad host'), ('port', 70000),
                                          ('path', '../etc'), ('name', ''), ('username', 'a\nb'), ('password', 'x' * 200)])
 def test_bad_settings_are_refused(sb, field, value):
-    _, c, *_ = sb
+    _, c, _, store, *_ = sb
     r = c.post('/api/cameras', headers=W, json=dict(CAM, **{field: value}))
-    assert r.status_code == 400 and r.get_json()['message']
+    assert r.status_code == 400 and r.get_json()['message'] in store.MESSAGES.values()        # a fixed text
 
 
 def test_a_camera_is_pulled_only_while_watched(sb):
@@ -167,6 +167,8 @@ def test_errors_are_explained_and_scrubbed(sb):
     assert 'is RTSP turned on' in relay.explain(Exception('Connection refused'), cam)
     assert 'no answer from 192.168.1.40:554' in relay.explain(Exception('Connection timed out'), cam)
     assert relay.scrub("open 'rtsp://admin:secret@10.0.0.2:554/x' failed") == "open 'rtsp://***@10.0.0.2:554/x' failed"
+    odd = relay.explain(Exception("weird failure at 'rtsp://admin:secret@10.0.0.2:554/x'"), cam)
+    assert 'secret' not in odd and 'rtsp://' not in odd and 'did not give a picture' in odd    # never the raw error
 
 
 def test_the_page_has_no_inline_script_and_a_strict_policy(sb):

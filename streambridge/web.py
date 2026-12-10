@@ -98,8 +98,8 @@ def create_app(token=None, relays=None):
         try:
             c = store.add(_body())
         except store.Invalid as e:
-            return jsonify({'success': False, 'message': str(e)}), 400
-        log.info('camera %s added: %s', c['id'], store.rtsp_url(c, False))
+            return jsonify({'success': False, 'message': store.message(e)}), 400
+        log.info('camera %s added: %s', c['id'], store.where(c['host'], c['port'], c['path']))
         return jsonify({'success': True, 'camera': store.public(c)}), 201
 
     @app.put('/api/cameras/<cam_id>')
@@ -107,11 +107,11 @@ def create_app(token=None, relays=None):
         try:
             c = store.update(cam_id, _body())
         except store.Invalid as e:
-            return jsonify({'success': False, 'message': str(e)}), 400
+            return jsonify({'success': False, 'message': store.message(e)}), 400
         if c is None:
             abort(404)
         relays.drop(cam_id)                       # the next viewer connects with the new settings
-        log.info('camera %s changed: %s', cam_id, store.rtsp_url(c, False))
+        log.info('camera %s changed: %s', cam_id, store.where(c['host'], c['port'], c['path']))
         return jsonify({'success': True, 'camera': store.public(c)})
 
     @app.delete('/api/cameras/<cam_id>')
@@ -130,7 +130,7 @@ def create_app(token=None, relays=None):
         try:
             cam = store.clean(data, old)
         except store.Invalid as e:
-            return jsonify({'success': False, 'message': str(e)}), 400
+            return jsonify({'success': False, 'message': store.message(e)}), 400
         ok, message = probe(cam)
         return jsonify({'success': ok, 'message': message})
 

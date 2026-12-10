@@ -30,8 +30,32 @@ PRESETS = {
 }
 
 
+# What the form is told, by reason. Fixed texts: nothing from an exception
+# ever reaches the browser.
+MESSAGES = {
+    'json': 'Send the camera as a JSON object.',
+    'name': 'Name: 1 to 48 letters, digits, spaces and . ( ) # - _',
+    'local': "Address: use the camera's address on the local network.",
+    'host': 'Address: an IP address (like 192.168.1.40) or a host name.',
+    'port': 'Port: a number from 1 to 65535.',
+    'path': 'Stream path: letters, digits and / . _ - ? & = only.',
+    'user': 'User: up to 64 characters.',
+    'password': 'Password: up to 128 characters.',
+    'full': 'This node has as many cameras as it may (SB_MAX_CAMERAS).',
+}
+
+
 class Invalid(ValueError):
-    pass
+    """A camera setting the form must fix; `reason` is a key of MESSAGES."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason if reason in MESSAGES else 'json'
+
+
+def message(err):
+    """The fixed text for an Invalid."""
+    return MESSAGES[getattr(err, 'reason', 'json')]
 
 
 def _load():
@@ -66,10 +90,10 @@ def clean(data, old=None):
     """Validate a camera from the form. A blank password keeps the old one;
     `clear_password` removes it."""
     if not isinstance(data, dict):
-        raise Invalid('send the camera as a JSON object')
+        raise Invalid('json')
     name = str(data.get('name', '')).strip()
     if not NAME_RE.match(name):
-        raise Invalid('Name: 1 to 48 letters, digits, spaces and . ( ) # - _')
+        raise Invalid('name')
     host = str(data.get('host', '')).strip()
     try:
         ip = ipaddress.ip_address(host)
@@ -77,27 +101,27 @@ def clean(data, old=None):
         ip = None
     if ip is not None:
         if ip.is_multicast or ip.is_unspecified or ip.is_loopback or ip.is_link_local:
-            raise Invalid('Address: use the camera\'s address on the local network')
+            raise Invalid('local')
     elif not HOST_RE.match(host) or host.lower() in ('localhost', 'localhost.localdomain'):
-        raise Invalid('Address: an IP address (like 192.168.1.40) or a host name')
+        raise Invalid('host')
     try:
         port = int(data.get('port') or 554)
     except (TypeError, ValueError):
-        raise Invalid('Port: a number from 1 to 65535') from None
+        raise Invalid('port') from None
     if not 0 < port < 65536:
-        raise Invalid('Port: a number from 1 to 65535')
+        raise Invalid('port')
     path = str(data.get('path', '')).strip()
     if not PATH_RE.match(path) or '..' in path.split('/'):
-        raise Invalid('Stream path: letters, digits and / . _ - ? & = only')
+        raise Invalid('path')
     username = str(data.get('username', '')).strip()
     if len(username) > 64 or any(ch in username for ch in '\r\n\x00'):
-        raise Invalid('User: up to 64 characters')
+        raise Invalid('user')
     password = data.get('password')
     if password is None or password == '':
         password = (old or {}).get('password', '')
     password = '' if data.get('clear_password') else str(password)
     if len(password) > 128 or any(ch in password for ch in '\r\n\x00'):
-        raise Invalid('Password: up to 128 characters')
+        raise Invalid('password')
     brand = data.get('brand') if data.get('brand') in PRESETS else 'other'
     return {'name': name, 'host': host, 'port': port, 'path': path.lstrip('/'), 'username': username,
             'password': password, 'brand': brand}
@@ -108,7 +132,7 @@ def add(data):
     with _LOCK:
         cams = _load()
         if len(cams) >= config.MAX_CAMERAS:
-            raise Invalid(f'This node already has {config.MAX_CAMERAS} cameras (SB_MAX_CAMERAS)')
+            raise Invalid('full')
         c['id'] = secrets.token_hex(4)
         cams.append(c)
         _save(cams)
@@ -136,6 +160,13 @@ def remove(cam_id):
             return False
         _save(keep)
         return True
+
+
+def where(host, port, path):
+    """A camera's address for logs and pages: built from host, port and path only,
+    so a password cannot end up in it."""
+    h = f'[{host}]' if ':' in str(host) else str(host)
+    return f'rtsp://{h}:{int(port)}/{path}'
 
 
 def rtsp_url(c, with_credentials=True):
