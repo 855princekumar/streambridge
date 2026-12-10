@@ -13,6 +13,7 @@ to expose as little as possible:
 | Concern | What StreamBridge does |
 | --- | --- |
 | Who can watch | Every request but `/health` needs the shared token, which a fleet controller adds after its own sign-in and role check. There is no login of its own and no default password. |
+| Who can change cameras | Only requests the controller marks `X-StreamBridge-Role: admin`. Anyone else is a viewer: names, status and video only, no address, user or path (also not in error texts), and every change is refused. A missing header means viewer. |
 | Cross-site requests | Changes need `X-Requested-With: streambridge`; browsers cannot send it from another site without a CORS approval StreamBridge never gives. |
 | Camera passwords | Kept in `$APP_DATA/cameras.json` (mode 600, folder 700). Never sent to the browser, never logged, never on a command line (PyAV decodes in-process). |
 | Where requests go | Only RTSP to the address given for a camera; loopback, multicast and link-local addresses are refused; user and password are percent-encoded so they cannot change the target. |

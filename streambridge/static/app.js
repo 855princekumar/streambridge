@@ -3,6 +3,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const grid = $('grid'), dlg = $('dlg'), form = $('form'), msg = $('formMsg');
+  const ADMIN = document.body.dataset.admin === '1';   // viewers: no form, no Edit, no addresses
   const playing = {};               // camera id -> true while its stream is shown
   let cams = [], editing = null;
 
@@ -20,7 +21,7 @@
     const t = el('section', 'cam'); t.dataset.id = c.id;
     const head = el('div', 'head');
     head.appendChild(el('span', 'name', c.name));
-    head.appendChild(el('span', 'where', c.host + ':' + c.port));
+    if (ADMIN && c.host) head.appendChild(el('span', 'where', c.host + ':' + c.port));
     const st = el('span', 'pill'); st.dataset.role = 'state'; head.appendChild(st);
     t.appendChild(head);
     const view = el('div', 'view'); view.dataset.role = 'view'; t.appendChild(view);
@@ -31,7 +32,7 @@
     full.addEventListener('click', () => { if (view.requestFullscreen) view.requestFullscreen(); });
     const snap = el('a', 'btn small', 'Snapshot'); snap.href = 'snapshot/' + encodeURIComponent(c.id) + '.jpg'; snap.target = '_blank'; snap.rel = 'noopener';
     const edit = el('button', 'btn small', 'Edit'); edit.type = 'button'; edit.addEventListener('click', () => openForm(c));
-    [play, full, snap, edit].forEach((b) => bar.appendChild(b));
+    [play, full, snap].concat(ADMIN ? [edit] : []).forEach((b) => bar.appendChild(b));
     t.appendChild(bar);
     return t;
   }
@@ -56,7 +57,7 @@
       if (say) say.hidden = !say.textContent;
     });
     $('empty').hidden = cams.length > 0;
-    $('addBtn').disabled = cams.length >= (window.SB_MAX || 8);
+    if ($('addBtn')) $('addBtn').disabled = cams.length >= (window.SB_MAX || 8);
   }
 
   function showView(id) {
@@ -111,6 +112,7 @@
   }
   function say(text, ok) { msg.textContent = text; msg.className = 'msg ' + (ok ? 'ok' : 'bad'); }
 
+  if (ADMIN && form) {
   $('brand').addEventListener('change', (e) => {
     const p = e.target.selectedOptions[0].dataset.path; if (p) form.elements.path.value = p;
   });
@@ -136,6 +138,7 @@
   dlg.addEventListener('click', (e) => { if (e.target === dlg) closeForm(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.hidden) closeForm(); });
   $('addBtn').addEventListener('click', () => openForm(null));
+  }
   $('playAll').addEventListener('click', () => cams.forEach((c) => start(c.id)));
   $('stopAll').addEventListener('click', () => cams.forEach((c) => stop(c.id)));
   // a hidden tab stops its streams (no bandwidth for nobody) and resumes when shown
