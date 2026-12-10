@@ -6,6 +6,11 @@ browser never holds it and nothing reaches the cameras around the controller.
 Changes (POST, PUT, DELETE) must also carry X-Requested-With: streambridge, a
 header another site cannot make a browser send.
 
+Roles (2.1.0): the controller says who is watching in X-StreamBridge-Role.
+Only `admin` adds, tests, changes or removes cameras and sees their address,
+user and path; anyone else (no header included) is a viewer: names, status and
+video only, with addresses taken out of the error texts too.
+
 Links are relative: the page works at / when run by hand and at
 /camera/<node>/ behind the controller.
 """
@@ -22,6 +27,30 @@ log = logging.getLogger('streambridge.web')
 BOUNDARY = 'sbframe'
 MAX_VIEW_S = 3600            # a stream ends after an hour; the page reconnects by itself
 KEEPALIVE_S = 5              # resend the last frame this often when nothing new came
+ROLE_HEADER = 'X-StreamBridge-Role'
+
+
+def is_admin():
+    """Set by the fleet controller (nginx sets the header itself, so a browser cannot)."""
+    return request.headers.get(ROLE_HEADER, '').strip().lower() == 'admin'
+
+
+def for_viewer(cam, status):
+    """What a viewer may see of a camera: its name and state, no address, user or path."""
+    st = dict(status or {})
+    if st.get('error'):
+        st['error'] = hide_address(st['error'], cam)
+    return {'id': cam['id'], 'name': cam['name'], 'status': st}
+
+
+def hide_address(text, cam):
+    """An error text without the camera's address or stream path."""
+    host, port, path = cam.get('host') or '', cam.get('port'), cam.get('path') or ''
+    if host:
+        text = text.replace(f'{host}:{port}', 'the camera').replace(host, 'the camera')
+    if path:
+        text = text.replace(f'/{path}', 'that path')
+    return text
 
 
 def create_app(token=None, relays=None):
@@ -38,8 +67,11 @@ def create_app(token=None, relays=None):
         given = request.headers.get('X-StreamBridge-Token', '')
         if not given or not hmac.compare_digest(given.encode(), token.encode()):
             abort(401)
-        if request.method not in ('GET', 'HEAD') and request.headers.get('X-Requested-With') != 'streambridge':
-            abort(403)
+        if request.method not in ('GET', 'HEAD'):
+            if request.headers.get('X-Requested-With') != 'streambridge':
+                abort(403)
+            if not is_admin():
+                return jsonify({'success': False, 'message': 'Only an administrator adds or changes cameras.'}), 403
         return None
 
     @app.after_request
@@ -76,15 +108,19 @@ def create_app(token=None, relays=None):
 
     @app.get('/')
     def index():
-        return render_template('index.html', version=config.VERSION, presets=store.PRESETS,
+        return render_template('index.html', version=config.VERSION, presets=store.PRESETS, admin=is_admin(),
                                decoder=relay.decoder()[0], width=config.WIDTH, fps=config.FPS, idle=config.IDLE_S)
 
     # ------------------------------------------------------------ cameras
     @app.get('/api/cameras')
     def cameras():
         st = relays.status()
-        return jsonify({'success': True, 'cameras': [dict(store.public(c), status=st.get(c['id'], {'state': 'idle'}))
-                                                     for c in store.all_cameras()],
+        if not is_admin():
+            return jsonify({'success': True, 'admin': False, 'max': config.MAX_CAMERAS,
+                            'cameras': [for_viewer(c, st.get(c['id'], {'state': 'idle'})) for c in store.all_cameras()]})
+        return jsonify({'success': True, 'admin': True,
+                        'cameras': [dict(store.public(c), status=st.get(c['id'], {'state': 'idle'}))
+                                    for c in store.all_cameras()],
                         'max': config.MAX_CAMERAS, 'presets': store.PRESETS})
 
     def _body():
@@ -136,8 +172,11 @@ def create_app(token=None, relays=None):
 
     @app.get('/api/status')
     def status():
-        return jsonify({'success': True, 'version': config.VERSION, 'decoder': relay.decoder()[0],
-                        'cameras': relays.status()})
+        st = relays.status()
+        if not is_admin():
+            cams = {c['id']: c for c in store.all_cameras()}
+            st = {k: for_viewer(cams[k], v)['status'] for k, v in st.items() if k in cams}
+        return jsonify({'success': True, 'version': config.VERSION, 'decoder': relay.decoder()[0], 'cameras': st})
 
     # ------------------------------------------------------------ video
     def _relay_for(cam_id):
@@ -180,8 +219,10 @@ def create_app(token=None, relays=None):
         finally:
             r.release()
         if jpeg is None:
-            st = r.status()
-            return jsonify({'success': False, 'message': st.get('error') or 'No picture from the camera in 20 s.'}), 504
+            err = r.status().get('error')
+            if err and not is_admin():
+                err = hide_address(err, store.get(cam_id) or {})
+            return jsonify({'success': False, 'message': err or 'No picture from the camera in 20 s.'}), 504
         resp = Response(jpeg, mimetype='image/jpeg')
         resp.headers['Content-Disposition'] = f'inline; filename=camera-{cam_id}-{time.strftime("%Y%m%d-%H%M%S")}.jpg'
         return resp

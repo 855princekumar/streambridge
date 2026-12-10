@@ -43,7 +43,8 @@ def sb(tmp_path, monkeypatch):
     return app, app.test_client(), calls, store, relay, web
 
 
-H = {'X-StreamBridge-Token': TOKEN}
+V = {'X-StreamBridge-Token': TOKEN}                       # a viewer (monitor, operator): no role header
+H = dict(V, **{'X-StreamBridge-Role': 'admin'})          # an administrator
 W = dict(H, **{'X-Requested-With': 'streambridge'})
 CAM = {'name': 'Gate', 'brand': 'tapo', 'host': '192.168.1.40', 'port': 554, 'path': 'stream2',
        'username': 'admin', 'password': 'p@ss#w/rd:1'}
@@ -198,3 +199,36 @@ def test_concurrent_viewers_share_one_decoder(sb):
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert calls['opened'] == 1
+
+
+def test_viewers_watch_but_never_see_or_change_the_settings(sb):
+    _, c, calls, *_ = sb
+    cid = add(c)
+    listed = c.get('/api/cameras', headers=V).get_json()
+    assert listed['admin'] is False and set(listed['cameras'][0]) == {'id', 'name', 'status'}
+    assert '192.168.1.40' not in json.dumps(listed) and 'stream2' not in json.dumps(listed)
+    assert c.get('/api/cameras', headers=H).get_json()['cameras'][0]['host'] == '192.168.1.40'
+    viewer_w = dict(V, **{'X-Requested-With': 'streambridge'})
+    for method, path in (('post', '/api/cameras'), ('put', f'/api/cameras/{cid}'), ('delete', f'/api/cameras/{cid}'),
+                         ('post', '/api/cameras/test')):
+        r = getattr(c, method)(path, headers=viewer_w, json=CAM)
+        assert r.status_code == 403 and 'administrator' in r.get_json()['message'], (method, path)
+    for role in ('viewer', 'Admin ', 'ADMIN'):            # only the exact role counts, any case and spacing
+        ok = role.strip().lower() == 'admin'
+        r = c.post('/api/cameras/test', headers=dict(viewer_w, **{'X-StreamBridge-Role': role}), json={})
+        assert (r.status_code != 403) == ok, role
+    page = c.get('/', headers=V).get_data(as_text=True)
+    assert 'data-admin="0"' in page and 'id="addBtn"' not in page and 'id="form"' not in page
+    page = c.get('/', headers=H).get_data(as_text=True)
+    assert 'data-admin="1"' in page and 'id="addBtn"' in page and 'id="form"' in page
+    r = c.get(f'/stream/{cid}.mjpg', headers=V)            # but the video plays
+    assert JPEG in next(iter(r.response)) and calls['opened'] == 1
+    r.close()
+
+
+def test_a_viewer_sees_why_a_camera_is_offline_without_its_address(sb):
+    *_, web = sb
+    cam = {'host': '192.168.8.162', 'port': 554, 'path': 'stream2'}
+    said = web.hide_address('no answer from 192.168.8.162:554 (address, network or power)', cam)
+    assert said == 'no answer from the camera (address, network or power)'
+    assert web.hide_address('the camera has no stream at /stream2', cam) == 'the camera has no stream at that path'

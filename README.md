@@ -62,13 +62,29 @@ camera (RTSP, site LAN or Wi-Fi) --> StreamBridge on the node --> fleet controll
 
 ## Install
 
-### As an EdgeShell app (recommended)
+### With EdgeShell (recommended)
 
-Upload `streambridge-VERSION.esapp` (from the release, or `python tools/pack.py`)
-on EdgeShell's **Apps** page and roll it out to the nodes that have cameras.
+EdgeShell (1.21.1 and later) ships StreamBridge inside, so there is nothing to
+download or upload. An administrator:
+
+1. chooses the device categories it may run on (Node Fleet, **Fleet Setup**,
+   **Cameras (StreamBridge)**, *Where it may run*); until then it goes nowhere;
+2. installs it on the nodes ticked in that card's **Install...** checklist, or
+   with the greyed **Camera** button on a node's card, which offers the install
+   when it is not there yet.
+
 It is never installed by itself. Each node runs it as its own sandboxed
 service `es-streambridge` with its own user and Python environment; rollback
-and removal are one click.
+and removal are one click on EdgeShell's **Apps** page. A newer build than the
+one inside EdgeShell can still be uploaded there as
+`streambridge-VERSION.esapp` (from the release, or `python tools/pack.py`).
+
+**Who can do what** (2.1.0): everyone signed in to EdgeShell (administrators,
+operators and monitors) opens **Camera** and watches. Only administrators add,
+test, change or remove cameras, and only they see a camera's address, user and
+stream path; the others see names, status and video. EdgeShell tells
+StreamBridge the role in a header nginx sets itself, and refuses changes from
+anyone else before they reach the node.
 
 ### By hand
 
@@ -129,6 +145,11 @@ camera drops, and that the password is in no log and on no command line. CI
 runs all of it on every push.
 
 ## History
+
+- **2.1.0**: viewers and administrators. Without `X-StreamBridge-Role: admin`
+  the page is view only (no Add, Edit or Test, no addresses, users or paths,
+  addresses taken out of error texts) and every change is refused.
+- **2.0.0**: the rewrite below.
 
 StreamBridge 2 is a rewrite of the 1.x installer scripts. The relay idea
 stayed; what went: the hotspot that took over the Pi's Wi-Fi by default, the

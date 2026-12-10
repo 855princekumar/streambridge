@@ -6,20 +6,22 @@
 <title>Cameras · StreamBridge</title>
 <link rel="stylesheet" href="static/app.css">
 </head>
-<body>
+<body data-admin="{{ 1 if admin else 0 }}">
 <header class="top">
   <div class="brand">StreamBridge <small>cameras of this node</small></div>
   <div class="actions">
     <button type="button" class="btn" id="playAll">Play all</button>
     <button type="button" class="btn" id="stopAll">Stop all</button>
-    <button type="button" class="btn primary" id="addBtn">Add camera</button>
+    {% if admin %}<button type="button" class="btn primary" id="addBtn">Add camera</button>{% endif %}
   </div>
 </header>
 <p class="note">Each camera is pulled only while someone watches it and stops {{ idle }} seconds after the last viewer.
   Frames are {{ width }} px wide at {{ fps }} per second (decoder: {{ decoder }}).</p>
 <main id="grid" class="grid" aria-live="polite"></main>
-<p class="empty" id="empty" hidden>No camera yet. <b>Add camera</b> with its address on this node's network, its user and password, and the stream path (for a Tapo camera, <code>stream2</code> is the lighter stream).</p>
+{% if admin %}<p class="empty" id="empty" hidden>No camera yet. <b>Add camera</b> with its address on this node's network, its user and password, and the stream path (for a Tapo camera, <code>stream2</code> is the lighter stream).</p>
+{% else %}<p class="empty" id="empty" hidden>No camera on this node yet. An administrator adds them.</p>{% endif %}
 
+{% if admin %}
 <div class="overlay" id="dlg" hidden>
   <form class="dialog" id="form" autocomplete="off" novalidate>
     <h2 id="dlgTitle">Add camera</h2>
@@ -48,6 +50,7 @@
     </div>
   </form>
 </div>
+{% endif %}
 <footer class="foot">StreamBridge {{ version }}</footer>
 <script src="static/app.js"></script>
 </body>
