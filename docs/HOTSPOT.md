@@ -47,6 +47,17 @@ nmcli connection up cam-hotspot
 | `ipv4.method shared` | NetworkManager runs DHCP for the cameras itself; do not kill its dnsmasq |
 | A unique name and password per node | One leaked password opens one site, not all |
 
+If cameras on the hotspot get an address but cannot reach the node, check
+that DHCP hands them the node as their gateway. One field unit needed this,
+added by hand as `/etc/NetworkManager/dnsmasq-shared.d/streambridge.conf`:
+
+```
+dhcp-option=option:router,10.42.0.1
+```
+
+NetworkManager reads that folder for every shared (hotspot) connection, so
+remove the file when the hotspot goes, or it applies to the next one.
+
 Then add each camera on the hotspot in its own app (a Tapo camera's app needs
 internet during setup: the node must have Ethernet for that), and add it in
 StreamBridge with its `10.42.0.x` address. Reserve the address in the camera

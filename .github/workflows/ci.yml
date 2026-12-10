@@ -53,15 +53,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   e2e:
-    name: End to end (simulated camera)
+    name: End to end (simulated camera, ${{ matrix.os }})
     needs: [lint, test]
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - os: Raspberry Pi OS Bookworm, Python 3.11
+            image: python:3.11-slim-bookworm
+          - os: Debian 13 trixie, Python 3.13
+            image: python:3.13-slim-trixie
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: python tests/e2e.py
+        env:
+          SB_E2E_IMAGE: ${{ matrix.image }}
 
   package:
     name: EdgeShell app package (.esapp)
