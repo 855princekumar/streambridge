@@ -80,6 +80,10 @@ SB_TOKEN=$(openssl rand -hex 32) APP_DATA=./data python run.py
 
 Then put a reverse proxy in front that signs users in and adds the token header.
 
+Tested on Raspberry Pi OS Bookworm (Python 3.11) and Debian 13 trixie (Python
+3.13), 64-bit and 32-bit: PyAV's stable-ABI wheels cover Python 3.11 and newer
+on both.
+
 ## Settings (environment)
 
 | Name | Default | |

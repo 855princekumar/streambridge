@@ -23,6 +23,8 @@ NET, RTSP, PUB, APP = 'sb-e2e', 'sb-e2e-rtsp', 'sb-e2e-pub', 'sb-e2e-app'
 TOKEN = 'e2e-token-0123456789abcdef0123456789'
 PASSWORD = 'p@ss#w$rd&x'
 PORT = 18091
+# The node's Python: 3.11 is Raspberry Pi OS Bookworm, 3.13 is Debian 13 (trixie)
+PY_IMAGE = os.environ.get('SB_E2E_IMAGE', 'python:3.11-slim-bookworm')
 MEDIAMTX = f"""logLevel: warn
 rtsp: yes
 rtmp: no
@@ -80,6 +82,7 @@ def status():
 
 
 def main():
+    print(f'node Python: {PY_IMAGE}')
     tmp = tempfile.mkdtemp()
     cfg = os.path.join(tmp, 'mediamtx.yml')
     with open(cfg, 'w', encoding='utf-8') as f:
@@ -95,7 +98,7 @@ def main():
            '-tune', 'zerolatency', '-g', '40', '-f', 'rtsp', '-rtsp_transport', 'tcp', f'rtsp://{RTSP}:8554/stream2')
         sh('docker', 'run', '-d', '--name', APP, '--network', NET, '-p', f'127.0.0.1:{PORT}:8090',
            '-e', f'SB_TOKEN={TOKEN}', '-e', 'APP_DATA=/data', '-e', 'SB_IDLE_S=8', '-v', f'{ROOT}:/src:ro',
-           'python:3.11-slim-bookworm', 'sh', '-c',
+           PY_IMAGE, 'sh', '-c',
            'pip install -q --no-cache-dir -r /src/requirements.txt && cd /src && python run.py')
         for _ in range(100):
             try:
