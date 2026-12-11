@@ -67,7 +67,7 @@ def load_users():
 def _hash(password, salt=None):
     salt = salt or secrets.token_bytes(16)
     h = hashlib.scrypt(password.encode(), salt=salt, n=N, r=R, p=P, maxmem=128 * 1024 * 1024, dklen=32)
-    return 'scrypt$%d$%d$%d$%s$%s' % (N, R, P, base64.b64encode(salt).decode(), base64.b64encode(h).decode())
+    return f'scrypt${N}${R}${P}${base64.b64encode(salt).decode()}${base64.b64encode(h).decode()}'
 
 
 def _check(password, stored):
