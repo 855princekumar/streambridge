@@ -12,7 +12,9 @@
   <div class="actions">
     <button type="button" class="btn" id="playAll">Play all</button>
     <button type="button" class="btn" id="stopAll">Stop all</button>
-    {% if admin %}<button type="button" class="btn primary" id="addBtn">Add camera</button>{% endif %}
+    {% if admin %}<a class="btn" id="ctlLink" hidden rel="noreferrer" referrerpolicy="no-referrer"
+       title="This node's services, hotspot and power, on EdgeShell's Control page (administrators)">Node control</a>
+    <button type="button" class="btn primary" id="addBtn">Add camera</button>{% endif %}
   </div>
 </header>
 <p class="note">Each camera is pulled only while someone watches it and stops {{ idle }} seconds after the last viewer.

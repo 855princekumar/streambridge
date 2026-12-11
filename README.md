@@ -86,6 +86,13 @@ stream path; the others see names, status and video. EdgeShell tells
 StreamBridge the role in a header nginx sets itself, and refuses changes from
 anyone else before they reach the node.
 
+**Node control** (2.2.0): administrators also get a **Node control** link on
+the camera page. It opens EdgeShell's own Control page for that node: overview
+and power, services and their logs, and the hotspot app (cameras on the node's
+own Wi-Fi radio). StreamBridge itself gains no privilege: it only links there,
+without a Referer, and EdgeShell does every action over its SSH as a fixed,
+logged action. The hotspot is a separate app, never part of StreamBridge.
+
 ### By hand
 
 ```bash
@@ -146,6 +153,9 @@ runs all of it on every push.
 
 ## History
 
+- **2.2.0**: a **Node control** link for administrators (to EdgeShell's
+  Control page for the node: services, hotspot, power). Nothing else changes;
+  viewers see no link.
 - **2.1.0**: viewers and administrators. Without `X-StreamBridge-Role: admin`
   the page is view only (no Add, Edit or Test, no addresses, users or paths,
   addresses taken out of error texts) and every change is refused.

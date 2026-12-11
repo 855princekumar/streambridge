@@ -219,8 +219,10 @@ def test_viewers_watch_but_never_see_or_change_the_settings(sb):
         assert (r.status_code != 403) == ok, role
     page = c.get('/', headers=V).get_data(as_text=True)
     assert 'data-admin="0"' in page and 'id="addBtn"' not in page and 'id="form"' not in page
+    assert 'id="ctlLink"' not in page                      # 2.2.0: Node control is for administrators only
     page = c.get('/', headers=H).get_data(as_text=True)
     assert 'data-admin="1"' in page and 'id="addBtn"' in page and 'id="form"' in page
+    assert 'id="ctlLink" hidden rel="noreferrer" referrerpolicy="no-referrer"' in page
     r = c.get(f'/stream/{cid}.mjpg', headers=V)            # but the video plays
     assert JPEG in next(iter(r.response)) and calls['opened'] == 1
     r.close()
