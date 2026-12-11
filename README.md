@@ -1,9 +1,14 @@
-# StreamBridge
+<p align="center"><img src="docs/banner.svg" alt="StreamBridge: RTSP cameras at a site, in the browser, from anywhere" width="100%"></p>
 
-![Python](https://img.shields.io/badge/python-3.9%20to%203.13-3776AB?logo=python&logoColor=white)
-![Raspberry Pi](https://img.shields.io/badge/edge-Raspberry%20Pi-A22846?logo=raspberrypi&logoColor=white)
-![FFmpeg](https://img.shields.io/badge/decoder-PyAV%20(FFmpeg)-007808?logo=ffmpeg&logoColor=white)
-![License](https://img.shields.io/badge/license-MIT-16a34a)
+<p align="center">
+  <a href="https://github.com/855princekumar/streambridge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/855princekumar/streambridge/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.9%20to%203.13-3776AB?logo=python&logoColor=white">
+  <img alt="Raspberry Pi" src="https://img.shields.io/badge/edge-Raspberry%20Pi-A22846?logo=raspberrypi&logoColor=white">
+  <img alt="PyAV" src="https://img.shields.io/badge/decoder-PyAV%20(FFmpeg)-007808?logo=ffmpeg&logoColor=white">
+  <img alt="Modes" src="https://img.shields.io/badge/runs-with%20EdgeShell%20%7C%20standalone-0ea5e9">
+  <img alt="Security" src="https://img.shields.io/badge/security-no%20root%2C%20no%20open%20port-6d28d9">
+  <img alt="MIT" src="https://img.shields.io/badge/license-MIT-16a34a">
+</p>
 
 Watch the RTSP cameras on an edge node's network from anywhere, in the browser,
 without a VPN on the viewer's side and without opening a port at the site.
@@ -15,10 +20,19 @@ front of it (it was built for [EdgeShell](https://github.com/855princekumar))
 signs people in, decides who may watch, and forwards the page and the video
 over the VPN it already has to the node.
 
+```mermaid
+flowchart LR
+  C1[IP camera] -- RTSP --> SB
+  C2[IP camera] -- RTSP --> SB
+  SB[StreamBridge on the node<br/>pulls only while watched<br/>one decoder per camera]
+  SB -- MJPEG --> E{EdgeShell<br/>sign-in, roles, log}
+  SB -- MJPEG --> S{Standalone<br/>its own sign-in}
+  E --> B1[Browser, anywhere]
+  S --> B2[Browser on the site network or VPN]
 ```
-camera (RTSP, site LAN or Wi-Fi) --> StreamBridge on the node --> fleet controller --> browser
-                                      pulls only while watched      sign-in, roles, log
-```
+
+Two ways to run it: behind [EdgeShell](https://github.com/855princekumar/edgeshell) (the fleet controller signs
+people in and adds a key StreamBridge checks), or **standalone** with its own accounts (2.3.0).
 
 ## What it does
 
@@ -93,7 +107,21 @@ own Wi-Fi radio). StreamBridge itself gains no privilege: it only links there,
 without a Referer, and EdgeShell does every action over its SSH as a fixed,
 logged action. The hotspot is a separate app, never part of StreamBridge.
 
-### By hand
+### Standalone, with its own sign-in (2.3.0)
+
+```bash
+python3 -m venv venv && . venv/bin/activate && pip install -r requirements.txt
+python run.py set-user boss admin          # asks for a password (12+ characters)
+python run.py set-user guard viewer
+SB_STANDALONE=1 APP_DATA=./data python run.py
+```
+
+Open `http://<node>:8090/` and sign in. Administrators add, test, change and remove cameras; viewers watch.
+Accounts are stored as scrypt hashes (`data/users.json`, readable by StreamBridge only); a session is a signed,
+HttpOnly, SameSite=Strict cookie for 12 hours (Secure over HTTPS); sign-in stops after 5 wrong tries for 5
+minutes. Put it behind a TLS proxy or reach it over a VPN: do not open it to the internet bare.
+
+### By hand, behind your own proxy
 
 ```bash
 python3 -m venv venv && . venv/bin/activate
@@ -153,6 +181,8 @@ runs all of it on every push.
 
 ## History
 
+- **2.3.0**: standalone mode (`SB_STANDALONE=1`): its own sign-in, admin and viewer accounts
+  (`python run.py set-user`), signed sessions; with EdgeShell nothing changes.
 - **2.2.0**: a **Node control** link for administrators (to EdgeShell's
   Control page for the node: services, hotspot, power). Nothing else changes;
   viewers see no link.

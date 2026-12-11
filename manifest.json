@@ -1,6 +1,6 @@
 {
   "name": "streambridge",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Camera relay: RTSP cameras on this node's network, watched in the browser through EdgeShell, pulled only while someone watches",
   "run": "python run.py",
   "requirements": "requirements.txt",
