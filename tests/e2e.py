@@ -57,6 +57,7 @@ def call(path, method='GET', body=None, token=TOKEN, csrf=True, timeout=40):
     req = urllib.request.Request(f'http://127.0.0.1:{PORT}{path}', method=method)
     if token:
         req.add_header('X-StreamBridge-Token', token)
+        req.add_header('X-StreamBridge-Role', 'admin')     # 2.1.0: only administrators change cameras
     if csrf and method != 'GET':
         req.add_header('X-Requested-With', 'streambridge')
     data = None
