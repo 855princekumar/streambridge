@@ -4,6 +4,13 @@
   const $ = (id) => document.getElementById(id);
   const grid = $('grid'), dlg = $('dlg'), form = $('form'), msg = $('formMsg');
   const ADMIN = document.body.dataset.admin === '1';   // viewers: no form, no Edit, no addresses
+  // Administrators: the node's Control page is EdgeShell's own page (services, hotspot,
+  // power). This page only links to it, without a Referer: it can never act there.
+  const seg = (location.pathname.match(/^\/camera\/([A-Za-z0-9._-]{1,100})\//) || [])[1];
+  if (ADMIN && seg && $('ctlLink')) {
+    $('ctlLink').href = '/nodes/control/' + encodeURIComponent(seg);
+    $('ctlLink').hidden = false;
+  }
   const playing = {};               // camera id -> true while its stream is shown
   let cams = [], editing = null;
 
