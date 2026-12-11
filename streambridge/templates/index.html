@@ -10,6 +10,8 @@
 <header class="top">
   <div class="brand">StreamBridge <small>cameras of this node</small></div>
   <div class="actions">
+    {% if standalone_user %}<span class="who">{{ standalone_user }}</span>
+    <button type="button" class="btn" id="signOut">Sign out</button>{% endif %}
     <button type="button" class="btn" id="playAll">Play all</button>
     <button type="button" class="btn" id="stopAll">Stop all</button>
     {% if admin %}<a class="btn" id="ctlLink" hidden rel="noreferrer" referrerpolicy="no-referrer"

@@ -11,6 +11,10 @@ Only `admin` adds, tests, changes or removes cameras and sees their address,
 user and path; anyone else (no header included) is a viewer: names, status and
 video only, with addresses taken out of the error texts too.
 
+Standalone (2.3.0, SB_STANDALONE=1): StreamBridge signs people in itself
+(standalone.py) and the session carries the role; the token header still works
+for a controller in front.
+
 Links are relative: the page works at / when run by hand and at
 /camera/<node>/ behind the controller.
 """
@@ -19,9 +23,9 @@ import logging
 import threading
 import time
 
-from flask import Flask, Response, abort, jsonify, render_template, request
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request
 
-from . import config, relay, store
+from . import config, relay, standalone, store
 
 log = logging.getLogger('streambridge.web')
 BOUNDARY = 'sbframe'
@@ -31,7 +35,10 @@ ROLE_HEADER = 'X-StreamBridge-Role'
 
 
 def is_admin():
-    """Set by the fleet controller (nginx sets the header itself, so a browser cannot)."""
+    """Set by the fleet controller (nginx sets the header itself, so a browser cannot), or, standalone, by
+    the signed session."""
+    if getattr(g, 'session_role', None):
+        return g.session_role == 'admin'
     return request.headers.get(ROLE_HEADER, '').strip().lower() == 'admin'
 
 
@@ -65,7 +72,20 @@ def create_app(token=None, relays=None):
         if request.path == '/health':
             return None
         given = request.headers.get('X-StreamBridge-Token', '')
-        if not given or not hmac.compare_digest(given.encode(), token.encode()):
+        if given and hmac.compare_digest(given.encode(), token.encode()):
+            pass                                          # through the controller (EdgeShell)
+        elif standalone.enabled():
+            if request.path in ('/login', '/api/login') or request.path.startswith('/static/'):
+                if request.method not in ('GET', 'HEAD') and request.headers.get('X-Requested-With') != 'streambridge':
+                    abort(403)
+                return None
+            who = standalone.read_cookie(request.cookies.get(standalone.COOKIE))
+            if not who:
+                if request.method == 'GET' and not request.path.startswith(('/api/', '/stream/', '/snapshot/')):
+                    return redirect('login')
+                abort(401)
+            g.session_user, g.session_role = who
+        else:
             abort(401)
         if request.method not in ('GET', 'HEAD'):
             if request.headers.get('X-Requested-With') != 'streambridge':
@@ -87,7 +107,8 @@ def create_app(token=None, relays=None):
 
     @app.errorhandler(401)
     def _e401(_):
-        return jsonify({'success': False, 'message': 'Open the cameras through EdgeShell.'}), 401
+        return jsonify({'success': False, 'message': 'Sign in first.' if standalone.enabled()
+                        else 'Open the cameras through EdgeShell.'}), 401
 
     @app.errorhandler(403)
     def _e403(_):
@@ -106,9 +127,41 @@ def create_app(token=None, relays=None):
     def health():
         return jsonify({'ok': True, 'version': config.VERSION})
 
+    @app.get('/login')
+    def login_page():
+        if not standalone.enabled():
+            abort(404)
+        return render_template('login.html', version=config.VERSION)
+
+    @app.post('/api/login')
+    def login():
+        if not standalone.enabled():
+            abort(404)
+        addr = request.remote_addr or '?'
+        if standalone.throttled(addr):
+            return jsonify({'success': False, 'message': 'Too many tries. Wait five minutes.'}), 429
+        data = request.get_json(silent=True) or {}
+        role = standalone.sign_in(addr, data.get('user'), data.get('password'))
+        if not role:
+            log.info('sign-in refused from %s', addr)
+            return jsonify({'success': False, 'message': 'Wrong name or password.'}), 401
+        log.info('signed in: %s (%s) from %s', data.get('user'), role, addr)
+        resp = jsonify({'success': True, 'role': role})
+        resp.set_cookie(standalone.COOKIE, standalone.make_cookie(data['user'], role), max_age=standalone.SESSION_S,
+                        httponly=True, samesite='Strict', path='/',
+                        secure=request.is_secure or request.headers.get('X-Forwarded-Proto') == 'https')
+        return resp
+
+    @app.post('/api/logout')
+    def logout():
+        resp = jsonify({'success': True})
+        resp.delete_cookie(standalone.COOKIE, path='/')
+        return resp
+
     @app.get('/')
     def index():
         return render_template('index.html', version=config.VERSION, presets=store.PRESETS, admin=is_admin(),
+                               standalone_user=getattr(g, 'session_user', None),
                                decoder=relay.decoder()[0], width=config.WIDTH, fps=config.FPS, idle=config.IDLE_S)
 
     # ------------------------------------------------------------ cameras

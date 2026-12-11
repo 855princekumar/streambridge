@@ -4,6 +4,12 @@
   const $ = (id) => document.getElementById(id);
   const grid = $('grid'), dlg = $('dlg'), form = $('form'), msg = $('formMsg');
   const ADMIN = document.body.dataset.admin === '1';   // viewers: no form, no Edit, no addresses
+  if ($('signOut')) {                                    // standalone (2.3.0): its own sign-in
+    $('signOut').addEventListener('click', () => {
+      fetch('api/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'streambridge' } })
+        .finally(() => { location.href = 'login'; });
+    });
+  }
   // Administrators: the node's Control page is EdgeShell's own page (services, hotspot,
   // power). This page only links to it, without a Referer: it can never act there.
   const seg = (location.pathname.match(/^\/camera\/([A-Za-z0-9._-]{1,100})\//) || [])[1];

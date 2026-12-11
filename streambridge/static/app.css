@@ -41,3 +41,11 @@ body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, 
 .buttons { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .foot { color: var(--muted); font-size: 12px; padding: 4px 18px 18px; }
 code { background: #eef2f7; padding: 1px 5px; border-radius: 5px; }
+
+/* standalone sign-in (2.3.0) */
+.signin { max-width: 360px; margin: 12vh auto; padding: 0 16px; }
+.signin form { display: grid; gap: 12px; margin-top: 18px; }
+.signin label { display: grid; gap: 4px; font-size: 14px; }
+.signin input { padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font: inherit; }
+.signin .msg { color: #b91c1c; min-height: 1.2em; margin: 0; }
+.who { font-size: 13px; opacity: .75; margin-right: 6px; }

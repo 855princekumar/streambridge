@@ -8,7 +8,7 @@ import os
 import secrets
 import stat
 
-VERSION = '2.2.0'
+VERSION = '2.3.0'
 
 
 def _int(name, default, lo, hi):
