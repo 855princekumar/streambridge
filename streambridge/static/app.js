@@ -17,6 +17,22 @@
     $('ctlLink').href = '/nodes/control/' + encodeURIComponent(seg);
     $('ctlLink').hidden = false;
   }
+  // 2.4.0: EdgeShell opens this page in a window of its own (?popup=1): a Close button,
+  // and Esc closes it (after the camera form, and never while a camera is full screen).
+  const POPUP = new URLSearchParams(location.search).get('popup') === '1';
+  function closeWindow() {
+    window.close();
+    setTimeout(() => { if (!window.closed) document.title = 'Close this window · Cameras'; }, 200);
+  }
+  if (POPUP && $('closeWin')) {
+    $('closeWin').hidden = false;
+    $('closeWin').addEventListener('click', closeWindow);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!POPUP || e.key !== 'Escape' || e.defaultPrevented || document.fullscreenElement) return;
+    if (dlg && !dlg.hidden) return;                     // Esc closes the camera form first
+    closeWindow();
+  });
   const playing = {};               // camera id -> true while its stream is shown
   let cams = [], editing = null;
 
@@ -149,7 +165,7 @@
   });
   $('cancelBtn').addEventListener('click', closeForm);
   dlg.addEventListener('click', (e) => { if (e.target === dlg) closeForm(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.hidden) closeForm(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dlg.hidden) { e.preventDefault(); closeForm(); } });
   $('addBtn').addEventListener('click', () => openForm(null));
   }
   $('playAll').addEventListener('click', () => cams.forEach((c) => start(c.id)));

@@ -181,6 +181,7 @@ runs all of it on every push.
 
 ## History
 
+- **2.4.0**: EdgeShell's look (colours, type, cards, buttons); opened by EdgeShell in a window of its own (`?popup=1`): a Close button, and Esc closes the window
 - **2.3.0**: standalone mode (`SB_STANDALONE=1`): its own sign-in, admin and viewer accounts
   (`python run.py set-user`), signed sessions; with EdgeShell nothing changes.
 - **2.2.0**: a **Node control** link for administrators (to EdgeShell's
