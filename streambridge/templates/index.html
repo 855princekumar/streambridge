@@ -8,7 +8,7 @@
 </head>
 <body data-admin="{{ 1 if admin else 0 }}">
 <header class="top">
-  <div class="brand">StreamBridge <small>cameras of this node</small></div>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M0 5a2 2 0 0 1 2-2h7.5a2 2 0 0 1 1.98 1.71l3.03-1.35A1 1 0 0 1 16 4.27v7.46a1 1 0 0 1-1.49.91l-3.03-1.35A2 2 0 0 1 9.5 13H2a2 2 0 0 1-2-2z"/></svg></span><span>Cameras <small>StreamBridge, on this node</small></span></div>
   <div class="actions">
     {% if standalone_user %}<span class="who">{{ standalone_user }}</span>
     <button type="button" class="btn" id="signOut">Sign out</button>{% endif %}
@@ -17,6 +17,7 @@
     {% if admin %}<a class="btn" id="ctlLink" hidden rel="noreferrer" referrerpolicy="no-referrer"
        title="This node's services, hotspot and power, on EdgeShell's Control page (administrators)">Node control</a>
     <button type="button" class="btn primary" id="addBtn">Add camera</button>{% endif %}
+    <button type="button" class="btn close" id="closeWin" hidden title="Close this window (Esc)" aria-label="Close">&times;</button>
   </div>
 </header>
 <p class="note">Each camera is pulled only while someone watches it and stops {{ idle }} seconds after the last viewer.

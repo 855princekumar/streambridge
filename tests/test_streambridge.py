@@ -180,6 +180,10 @@ def test_the_page_has_no_inline_script_and_a_strict_policy(sb):
     csp = r.headers['Content-Security-Policy']
     assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
     assert 'href="static/app.css"' in page and 'src="static/app.js"' in page        # relative: works under a prefix
+    # 2.4.0: a Close button for EdgeShell's camera window, hidden until the script sees ?popup=1
+    assert 'id="closeWin" hidden' in page
+    js = c.get('/static/app.js', headers=H).get_data(as_text=True)
+    assert "get('popup') === '1'" in js and 'document.fullscreenElement' in js and 'window.close()' in js
 
 
 def test_the_manifest_is_a_valid_edgeshell_app():
