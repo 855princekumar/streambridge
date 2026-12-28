@@ -21,6 +21,12 @@ to expose as little as possible:
 | The node | Runs as an unprivileged user (as an EdgeShell app: its own user, read-only code, writable data folder only, `NoNewPrivileges`). It changes no system or network setting. |
 | Load | Cameras are pulled only while watched; viewers per camera and cameras per node are capped; a stream ends after an hour (the page reconnects). |
 
+## Security testing
+
+edge-redteam and the OWASP ZAP baseline run against throwaway copies in CI, and each release
+needs an audit report in `docs/audits/`. What is tested, the latest results and the open
+findings: [docs/SECURITY-TESTING.md](docs/SECURITY-TESTING.md).
+
 ## Known limits
 
 - MJPEG over HTTP is not encrypted by StreamBridge: run it behind the

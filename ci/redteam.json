@@ -1,0 +1,23 @@
+{
+  "name": "streambridge-standalone",
+  "attacks": {
+    "WEB-HEADERS": {
+      "args": {"path": "/login"},
+      "expect": "gap",
+      "reason": "OPEN FINDING: no X-Frame-Options header on any response (the CSP sends frame-ancestors 'none', which current browsers honour), see docs/SECURITY-TESTING.md"
+    },
+    "WEB-AUTH-LOCKOUT": {
+      "skip": "the probe posts a form body without X-Requested-With, which StreamBridge refuses with 403 before any password check, so it never reaches the sign-in; checked by hand instead (JSON with the header: 401 five times, then 429) and covered by tests/test_standalone.py, see docs/SECURITY-TESTING.md"
+    },
+    "WEB-COOKIE-FLAGS": {
+      "skip": "the session cookie is set only after a successful sign-in, which the probe does not do; checked by hand: HttpOnly and SameSite=Strict are set, but see the OPEN FINDING on the Secure flag behind a TLS proxy in docs/SECURITY-TESTING.md"
+    },
+    "WEB-CSRF": {
+      "args": {"path": "/login"},
+      "expect": "gap",
+      "reason": "OPEN FINDING: the sign-in form has no anti-CSRF token and the page sets no SameSite cookie; StreamBridge relies on the X-Requested-With: streambridge header on every POST instead (403 without it), the maintainer decides if that is accepted, see docs/SECURITY-TESTING.md"
+    },
+    "WEB-PATH-TRAVERSAL": {"args": {"path": "/static"}},
+    "WEB-VERBOSE-ERRORS": {"args": {"path": "/static/edge-redteam-does-not-exist-%ff"}}
+  }
+}

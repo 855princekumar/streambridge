@@ -1,0 +1,20 @@
+{
+  "name": "streambridge-behind-edgeshell",
+  "attacks": {
+    "WEB-HEADERS": {
+      "expect": "gap",
+      "reason": "OPEN FINDING: no X-Frame-Options header on any response (the CSP sends frame-ancestors 'none', which current browsers honour), see docs/SECURITY-TESTING.md"
+    },
+    "WEB-AUTH-LOCKOUT": {
+      "skip": "no sign-in in this mode: EdgeShell signs people in and adds the shared token; every request without the token gets 401, including /api/login"
+    },
+    "WEB-COOKIE-FLAGS": {
+      "skip": "no cookie in this mode: access is the X-StreamBridge-Token header that EdgeShell adds, browsers never hold it"
+    },
+    "WEB-CSRF": {
+      "skip": "no page or form without the token in this mode (401); changes also need X-Requested-With: streambridge"
+    },
+    "WEB-PATH-TRAVERSAL": {"args": {"path": "/static"}},
+    "WEB-VERBOSE-ERRORS": {"args": {"path": "/static/edge-redteam-does-not-exist-%ff"}}
+  }
+}

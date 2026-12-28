@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="https://github.com/855princekumar/streambridge/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/855princekumar/streambridge/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/855princekumar/streambridge/actions/workflows/redteam.yml"><img alt="Red team" src="https://github.com/855princekumar/streambridge/actions/workflows/redteam.yml/badge.svg"></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.9%20to%203.13-3776AB?logo=python&logoColor=white">
   <img alt="Raspberry Pi" src="https://img.shields.io/badge/edge-Raspberry%20Pi-A22846?logo=raspberrypi&logoColor=white">
   <img alt="PyAV" src="https://img.shields.io/badge/decoder-PyAV%20(FFmpeg)-007808?logo=ffmpeg&logoColor=white">
@@ -73,6 +74,11 @@ people in and adds a key StreamBridge checks), or **standalone** with its own ac
 - A strict Content-Security-Policy: no inline script or style, no framing.
 - StreamBridge needs no root, changes nothing on the system and touches no
   network setting. See [SECURITY.md](SECURITY.md).
+
+**Security testing**: every pull request runs edge-redteam's web pack (standalone and token
+mode) and the shared OWASP ZAP baseline against throwaway copies on 127.0.0.1; a release tag
+needs an audit report with zero open findings. Results and open findings:
+[docs/SECURITY-TESTING.md](docs/SECURITY-TESTING.md).
 
 ## Install
 
