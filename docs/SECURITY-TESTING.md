@@ -53,24 +53,26 @@ tag".
 
 ## Results of the last local run
 
-Run on 2026-12-28 at 11:03 UTC with edge-redteam 0.2.0 (local clone, branch `feat/0.2.0`),
+Run on 2026-12-28 at 11:37 UTC with edge-redteam 0.2.0 (local clone, branch `feat/0.2.0` at
+commit 40bae77),
 StreamBridge 2.4.0 with Python 3.14 and waitress 3.0.2 on Windows, no camera.
 
 | Mode | Held (stopped) | Gap (known) | Failed | Error | Skipped |
 | --- | --- | --- | --- | --- | --- |
-| Standalone (`ci/redteam.json`) | 3 | 2 | 0 | 0 | 2 |
+| Standalone (`ci/redteam.json`) | 4 | 2 | 0 | 0 | 1 |
 | Token mode (`ci/redteam-edgeshell.json`) | 3 | 1 | 0 | 0 | 3 |
 
-Before the profiles, the plain pack gave, in standalone mode, 2 failed (`WEB-HEADERS`,
-`WEB-AUTH-LOCKOUT`), 2 errors (`WEB-COOKIE-FLAGS`, `WEB-CSRF`: nothing to judge at `/`) and 3
-held. Each of those is explained below; none was hidden.
+Before the profiles, the plain pack (an earlier 0.2.0 build) gave, in standalone mode, 2
+failed (`WEB-HEADERS`; `WEB-AUTH-LOCKOUT`, whose form posts without `X-Requested-With` were all
+refused with 403 before any password check), 2 errors (`WEB-COOKIE-FLAGS`, `WEB-CSRF`: nothing
+to judge at `/`) and 3 held. Each of those is explained below; none was hidden.
 
 ### Standalone mode
 
 | ID | Expected | Result | Evidence | Reason |
 | --- | --- | --- | --- | --- |
 | WEB-HEADERS | gap | gap | `/login`: HTTP 200, missing X-Frame-Options | OPEN FINDING 1 |
-| WEB-AUTH-LOCKOUT | stopped | skipped | not run by the pack; by hand: 401 five times, then 429 | the probe sends a form body without `X-Requested-With`; StreamBridge answers 403 before any password check, so the probe never reaches the sign-in |
+| WEB-AUTH-LOCKOUT | stopped | stopped | `POST /api/login` as JSON with `X-Requested-With: streambridge`: 401, 401, 401, 401, 401, then 429 | profile sets the path, JSON body, field names `user` and `password`, and the header |
 | WEB-COOKIE-FLAGS | stopped | skipped | not run by the pack; by hand: `HttpOnly; SameSite=Strict`, no `Secure` | the cookie appears only after a successful sign-in, which the probe does not do; see OPEN FINDING 2 |
 | WEB-CSRF | gap | gap | `/login`: a form with no anti-CSRF token and no SameSite cookie | OPEN FINDING 3 |
 | WEB-OPEN-REDIRECT | stopped | stopped | `/?next=http://198.51.100.13/`: HTTP 302 to `login`, not off-site | |
@@ -91,10 +93,26 @@ held. Each of those is explained below; none was hidden.
 
 ### OWASP ZAP baseline
 
-Not run locally on 2026-12-28: the `ghcr.io/zaproxy/zaproxy:stable` image never finished
-downloading on the test machine (Docker stopped answering after 25 minutes), so there is no
-local ZAP result to show here. The `zap` job in CI is the first real run; its report is in the
-job's log.
+Run on 2026-12-28 at about 11:45 UTC with `ghcr.io/zaproxy/zaproxy:stable` (Docker Desktop,
+target `http://host.docker.internal:18130/`, the standalone copy), the shared rules from
+edge-redteam 0.2.0, no extra rules:
+
+| FAIL | WARN | INFO | IGNORE | PASS |
+| --- | --- | --- | --- | --- |
+| 0 | 5 | 0 | 1 | 62 |
+
+ZAP saw 9 URLs (the redirect to the sign-in page, `/login`, `/static/*`). The warnings:
+
+| Rule | What ZAP saw | Note |
+| --- | --- | --- |
+| 10024 Sensitive information in URL | `/login?password=ZAP&username=ZAP` | ZAP submitted the sign-in form itself, without its script. A browser would not: the page's CSP has `form-action 'none'`, and the script posts JSON to `/api/login` |
+| 10063 Permissions-Policy header not set | `/`, `/login`, `/static/login.js` | header hygiene, a warning in the shared rules |
+| 90004 Cross-Origin-Embedder-Policy missing | `/`, `/login` and others | header hygiene |
+| 10109 Modern web application | `/login` | informational |
+| 10111 Authentication request identified | `/login` | informational |
+
+The anti-clickjacking rule (10020) passed: ZAP accepts the CSP's `frame-ancestors 'none'`,
+unlike the pack's WEB-HEADERS check (open finding 1).
 
 ## Open findings
 
@@ -117,13 +135,16 @@ CI stays green while the finding shows in every report.
    view. StreamBridge's defence is different: every POST, including `/api/login`, must carry
    `X-Requested-With: streambridge` (checked by hand: 403 without it), a header another site
    cannot make a browser send without a CORS approval StreamBridge never gives; the page's
-   CSP also has `form-action 'none'`. The maintainer decides whether that is accepted.
+   CSP also has `form-action 'none'`. Requiring a custom request header is a recognized CSRF
+   defence (the OWASP CSRF Prevention Cheat Sheet lists it), but the pack's probe only
+   recognizes a token field or a SameSite cookie. The maintainer decides whether the header
+   defence is accepted (and the finding closed) or a token is added.
 
 ## Limits of these tests
 
-- The pack's lockout probe cannot send JSON or extra headers, so StreamBridge's sign-in
-  lockout (5 failures per address per 5 minutes) is covered by
-  `tests/test_standalone.py` and the hand check above, not by edge-redteam.
+- The lockout run uses wrong passwords for a name that does not exist (`operator`); the
+  limit is per client address, so it applies the same to real names (also covered by
+  `tests/test_standalone.py`).
 - No probe signs in, so pages behind a session or the token (the camera page, the API,
   streams) are not attacked here; the unit and end-to-end tests cover their guard.
 - The lockout counts failures per client address; behind a proxy every visitor shares the

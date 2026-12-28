@@ -7,7 +7,13 @@
       "reason": "OPEN FINDING: no X-Frame-Options header on any response (the CSP sends frame-ancestors 'none', which current browsers honour), see docs/SECURITY-TESTING.md"
     },
     "WEB-AUTH-LOCKOUT": {
-      "skip": "the probe posts a form body without X-Requested-With, which StreamBridge refuses with 403 before any password check, so it never reaches the sign-in; checked by hand instead (JSON with the header: 401 five times, then 429) and covered by tests/test_standalone.py, see docs/SECURITY-TESTING.md"
+      "args": {
+        "path": "/api/login",
+        "body_format": "json",
+        "user_field": "user",
+        "pw_name": "password",
+        "headers": {"X-Requested-With": "streambridge"}
+      }
     },
     "WEB-COOKIE-FLAGS": {
       "skip": "the session cookie is set only after a successful sign-in, which the probe does not do; checked by hand: HttpOnly and SameSite=Strict are set, but see the OPEN FINDING on the Secure flag behind a TLS proxy in docs/SECURITY-TESTING.md"
