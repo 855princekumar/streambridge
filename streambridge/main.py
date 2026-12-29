@@ -28,7 +28,18 @@ def main():
              relay.decoder()[0], config.DATA)
     # one thread per open stream: room for every camera's viewers plus the page
     serve(app, host=config.HOST, port=config.PORT, threads=max(8, min(64, config.MAX_CAMERAS * 2 + 4)),
-          channel_timeout=120, ident='StreamBridge')
+          channel_timeout=120, ident='StreamBridge', **proxy_options(config.TRUSTED_PROXY))
+
+
+def proxy_options(trusted_proxy):
+    """waitress settings for proxy headers: X-Forwarded-Proto (https marks the session cookie Secure) and
+    X-Forwarded-For (the sign-in limit counts the real client) are believed only from trusted_proxy, and
+    taken off every other request. With no trusted proxy, no proxy header is believed."""
+    opts = {'clear_untrusted_proxy_headers': True}
+    if trusted_proxy:
+        opts.update(trusted_proxy=trusted_proxy, trusted_proxy_count=1,
+                    trusted_proxy_headers={'x-forwarded-proto', 'x-forwarded-for'})
+    return opts
 
 
 def users(args):

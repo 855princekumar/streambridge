@@ -71,13 +71,13 @@ people in and adds a key StreamBridge checks), or **standalone** with its own ac
 - User and password are percent-encoded into the RTSP address, so characters
   like `@ # / :` in them cannot change where it points. Loopback, multicast and
   link-local addresses are refused.
-- A strict Content-Security-Policy: no inline script or style, no framing.
+- A strict Content-Security-Policy: no inline script or style, no framing (also `X-Frame-Options: DENY`).
 - StreamBridge needs no root, changes nothing on the system and touches no
   network setting. See [SECURITY.md](SECURITY.md).
 
 **Security testing**: every pull request runs edge-redteam's web pack (standalone and token
 mode) and the shared OWASP ZAP baseline against throwaway copies on 127.0.0.1; a release tag
-needs an audit report with zero open findings. Results and open findings:
+needs an audit report with zero open findings. Results, and the three findings of the first run (all fixed):
 [docs/SECURITY-TESTING.md](docs/SECURITY-TESTING.md).
 
 ## Install
@@ -124,8 +124,15 @@ SB_STANDALONE=1 APP_DATA=./data python run.py
 
 Open `http://<node>:8090/` and sign in. Administrators add, test, change and remove cameras; viewers watch.
 Accounts are stored as scrypt hashes (`data/users.json`, readable by StreamBridge only); a session is a signed,
-HttpOnly, SameSite=Strict cookie for 12 hours (Secure over HTTPS); sign-in stops after 5 wrong tries for 5
-minutes. Put it behind a TLS proxy or reach it over a VPN: do not open it to the internet bare.
+HttpOnly, SameSite=Strict cookie for 12 hours; sign-in needs the page's anti-CSRF token and stops after 5 wrong
+tries from one client for 5 minutes. Put it behind a TLS proxy or reach it over a VPN: do not open it to the
+internet bare.
+
+The cookies are marked Secure only when StreamBridge knows the browser used HTTPS: when a TLS proxy at
+`SB_TRUSTED_PROXY` (default `127.0.0.1`, a proxy on the node itself) sends `X-Forwarded-Proto: https`, or
+always with `SB_COOKIE_SECURE=1` (set it when the TLS proxy runs on another machine). Proxy headers from any
+other address are ignored, and behind the trusted proxy the sign-in limit counts the real client
+(`X-Forwarded-For`).
 
 ### By hand, behind your own proxy
 
@@ -154,6 +161,8 @@ on both.
 | `SB_MAX_CAMERAS` | 8 | cameras per node |
 | `SB_MAX_VIEWERS` | 6 | viewers per camera |
 | `SB_TOKEN` | made on first start | the shared token, if you set it yourself |
+| `SB_TRUSTED_PROXY` | 127.0.0.1 | the one proxy whose `X-Forwarded-Proto` and `X-Forwarded-For` are believed; empty: none |
+| `SB_COOKIE_SECURE` | off | `1`: always mark the standalone cookies Secure |
 | `APP_DATA` | `./data` | where cameras and the token are kept |
 
 ## Cameras
@@ -187,6 +196,9 @@ runs all of it on every push.
 
 ## History
 
+- **Unreleased**: fixes from the first red team run (28 Dec 2026): `X-Frame-Options: DENY` on every
+  response; sign-in carries an anti-CSRF token; the session cookie is Secure behind a trusted TLS proxy
+  (`SB_TRUSTED_PROXY`, `SB_COOKIE_SECURE`). See [docs/SECURITY-TESTING.md](docs/SECURITY-TESTING.md).
 - **2.4.0**: EdgeShell's look (colours, type, cards, buttons); opened by EdgeShell in a window of its own (`?popup=1`): a Close button, and Esc closes the window
 - **2.3.0**: standalone mode (`SB_STANDALONE=1`): its own sign-in, admin and viewer accounts
   (`python run.py set-user`), signed sessions; with EdgeShell nothing changes.
