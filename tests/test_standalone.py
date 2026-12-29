@@ -1,7 +1,11 @@
 """Standalone mode (2.3.0): StreamBridge's own sign-in, without EdgeShell."""
 import json
 import os
+import re
+import socket
 import stat
+import threading
+import urllib.request
 
 import pytest
 from test_streambridge import CAM, JPEG, TOKEN, sb  # noqa: F401  (fixture)
@@ -20,8 +24,14 @@ def alone(sb, monkeypatch):  # noqa: F811
     return c, standalone
 
 
+def csrf(c):
+    """Open the sign-in page like a browser: the client keeps its sb_csrf cookie; return the form's value."""
+    page = c.get('/login').get_data(as_text=True)
+    return re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+
+
 def sign_in(c, user, pw):
-    return c.post('/api/login', headers=X, json={'user': user, 'password': pw})
+    return c.post('/api/login', headers=X, json={'user': user, 'password': pw, 'csrf_token': csrf(c)})
 
 
 def test_off_by_default(sb):  # noqa: F811
@@ -105,3 +115,101 @@ def test_edgeshell_mode_is_unchanged_with_standalone_on(alone):
     h = {'X-StreamBridge-Token': TOKEN, 'X-StreamBridge-Role': 'admin'}
     assert c.get('/', headers=h).status_code == 200 and 'id="signOut"' not in c.get('/', headers=h).get_data(as_text=True)
     assert JPEG
+
+
+def test_sign_in_needs_the_csrf_token_of_its_page(alone):
+    c, _ = alone
+    page = c.get('/login')
+    assert page.headers['X-Frame-Options'] == 'DENY'
+    cookie = page.headers['Set-Cookie']
+    assert cookie.startswith('sb_csrf=') and 'HttpOnly' in cookie and 'SameSite=Strict' in cookie
+    good = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True)).group(1)
+    body = {'user': 'boss', 'password': 'a-long-admin-pass'}
+    assert c.post('/api/login', headers=X, json=body).status_code == 403                          # missing
+    assert c.post('/api/login', headers=X, json=dict(body, csrf_token='')).status_code == 403     # empty
+    assert c.post('/api/login', headers=X, json=dict(body, csrf_token=good + 'x')).status_code == 403  # mismatch
+    assert c.post('/api/login', headers=X, json=dict(body, csrf_token=123)).status_code == 403    # not a string
+    ok = c.post('/api/login', headers=X, json=dict(body, csrf_token=good))                        # match
+    assert ok.status_code == 200 and ok.get_json()['role'] == 'admin'
+    assert any(h.startswith('sb_csrf=;') for h in ok.headers.getlist('Set-Cookie'))               # used up
+    c.delete_cookie('sb_csrf')
+    assert c.post('/api/login', headers=X, json=dict(body, csrf_token=good)).status_code == 403   # no cookie
+
+
+def test_refused_csrf_tries_do_not_count_as_wrong_passwords(alone):
+    c, _ = alone
+    c.get('/login')
+    for _ in range(8):
+        assert c.post('/api/login', headers=X, json={'user': 'boss', 'password': 'x'}).status_code == 403
+    assert sign_in(c, 'boss', 'a-long-admin-pass').status_code == 200
+
+
+def _serve(app, trusted_proxy):
+    """The real waitress server, as main.py starts it, on a free 127.0.0.1 port."""
+    from waitress import create_server
+
+    from streambridge.main import proxy_options
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    server = create_server(app, host='127.0.0.1', port=port, threads=4, **proxy_options(trusted_proxy))
+    threading.Thread(target=server.run, daemon=True).start()
+    return server, f'http://127.0.0.1:{port}'
+
+
+def _real_sign_in(base, extra_headers):
+    opener = urllib.request.build_opener()
+    page = opener.open(urllib.request.Request(base + '/login', headers=extra_headers))
+    jar = page.headers.get_all('Set-Cookie')
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page.read().decode()).group(1)
+    req = urllib.request.Request(base + '/api/login', method='POST', data=json.dumps(
+        {'user': 'boss', 'password': 'a-long-admin-pass', 'csrf_token': token}).encode(), headers=dict(
+        extra_headers, **X, **{'Content-Type': 'application/json', 'Cookie': jar[0].split(';')[0]}))
+    resp = opener.open(req)
+    return jar[0], [h for h in resp.headers.get_all('Set-Cookie') if h.startswith('sb_session=')][0]
+
+
+@pytest.mark.parametrize('trusted, secure', [('127.0.0.1', True), ('198.51.100.7', False), ('', False)])
+def test_secure_cookie_from_the_trusted_proxy_only_with_real_waitress(alone, sb, trusted, secure):  # noqa: F811
+    app = sb[0]
+    server, base = _serve(app, trusted)
+    try:
+        pre, session = _real_sign_in(base, {'X-Forwarded-Proto': 'https'})
+    finally:
+        server.close()
+    for cookie in (pre, session):
+        assert ('; Secure' in cookie) is secure, cookie
+        assert 'HttpOnly' in cookie and 'SameSite=Strict' in cookie
+
+
+def test_cookie_secure_can_be_forced(alone, sb, monkeypatch):  # noqa: F811
+    from streambridge import config
+    monkeypatch.setattr(config, 'COOKIE_SECURE', True)
+    server, base = _serve(sb[0], '')
+    try:
+        pre, session = _real_sign_in(base, {})
+    finally:
+        server.close()
+    assert '; Secure' in pre and '; Secure' in session
+
+
+def test_the_limit_counts_the_client_behind_the_trusted_proxy(alone, sb):  # noqa: F811
+    server, base = _serve(sb[0], '127.0.0.1')
+    statuses = {}
+    try:
+        for client in ('203.0.113.1', '203.0.113.2'):
+            for _ in range(6 if client.endswith('.1') else 1):
+                page = urllib.request.urlopen(urllib.request.Request(base + '/login'))
+                token = re.search(r'value="([^"]+)"', page.read().decode()).group(1)
+                req = urllib.request.Request(base + '/api/login', method='POST', data=json.dumps(
+                    {'user': 'boss', 'password': 'wrong-password', 'csrf_token': token}).encode(), headers=dict(
+                    X, **{'Content-Type': 'application/json', 'X-Forwarded-For': client,
+                          'Cookie': page.headers['Set-Cookie'].split(';')[0]}))
+                try:
+                    urllib.request.urlopen(req)
+                except urllib.error.HTTPError as e:
+                    statuses.setdefault(client, []).append(e.code)
+    finally:
+        server.close()
+    assert statuses['203.0.113.1'] == [401] * 5 + [429]       # this client is paused
+    assert statuses['203.0.113.2'] == [401]                   # another client behind the same proxy is not

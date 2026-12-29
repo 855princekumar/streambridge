@@ -10,7 +10,8 @@
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'streambridge' },
         body: JSON.stringify({ user: document.getElementById('user').value.trim(),
-                               password: document.getElementById('password').value })
+                               password: document.getElementById('password').value,
+                               csrf_token: document.getElementById('csrf_token').value })
       });
       const d = await r.json();
       if (r.ok && d.success) { location.href = './'; return; }

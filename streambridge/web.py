@@ -20,6 +20,7 @@ Links are relative: the page works at / when run by hand and at
 """
 import hmac
 import logging
+import secrets
 import threading
 import time
 
@@ -32,6 +33,14 @@ BOUNDARY = 'sbframe'
 MAX_VIEW_S = 3600            # a stream ends after an hour; the page reconnects by itself
 KEEPALIVE_S = 5              # resend the last frame this often when nothing new came
 ROLE_HEADER = 'X-StreamBridge-Role'
+CSRF_COOKIE = 'sb_csrf'      # standalone sign-in: a pre-session anti-CSRF value, also in the form
+CSRF_S = 600
+
+
+def secure_cookie():
+    """Mark cookies Secure on HTTPS: TLS here, X-Forwarded-Proto: https from the trusted proxy (waitress
+    believes it only from SB_TRUSTED_PROXY), or always with SB_COOKIE_SECURE=1."""
+    return config.COOKIE_SECURE or request.is_secure
 
 
 def is_admin():
@@ -98,6 +107,7 @@ def create_app(token=None, relays=None):
     def _headers(resp):
         resp.headers['X-Content-Type-Options'] = 'nosniff'
         resp.headers['Referrer-Policy'] = 'same-origin'
+        resp.headers['X-Frame-Options'] = 'DENY'
         resp.headers['Content-Security-Policy'] = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self'; "
                                                    "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; "
                                                    "base-uri 'none'; form-action 'none'")
@@ -131,16 +141,24 @@ def create_app(token=None, relays=None):
     def login_page():
         if not standalone.enabled():
             abort(404)
-        return render_template('login.html', version=config.VERSION)
+        csrf = secrets.token_urlsafe(32)
+        resp = Response(render_template('login.html', version=config.VERSION, csrf=csrf))
+        resp.set_cookie(CSRF_COOKIE, csrf, max_age=CSRF_S, httponly=True, samesite='Strict', path='/',
+                        secure=secure_cookie())
+        return resp
 
     @app.post('/api/login')
     def login():
         if not standalone.enabled():
             abort(404)
+        data = request.get_json(silent=True) or {}
+        given, kept = data.get('csrf_token'), request.cookies.get(CSRF_COOKIE, '')
+        if not (isinstance(given, str) and given and kept
+                and hmac.compare_digest(given.encode(), kept.encode())):
+            return jsonify({'success': False, 'message': 'Refused. Reload the page and sign in again.'}), 403
         addr = request.remote_addr or '?'
         if standalone.throttled(addr):
             return jsonify({'success': False, 'message': 'Too many tries. Wait five minutes.'}), 429
-        data = request.get_json(silent=True) or {}
         role = standalone.sign_in(addr, data.get('user'), data.get('password'))
         if not role:
             log.info('sign-in refused from %s', addr)
@@ -149,7 +167,8 @@ def create_app(token=None, relays=None):
         resp = jsonify({'success': True, 'role': role})
         resp.set_cookie(standalone.COOKIE, standalone.make_cookie(data['user'], role), max_age=standalone.SESSION_S,
                         httponly=True, samesite='Strict', path='/',
-                        secure=request.is_secure or request.headers.get('X-Forwarded-Proto') == 'https')
+                        secure=secure_cookie())
+        resp.delete_cookie(CSRF_COOKIE, path='/')
         return resp
 
     @app.post('/api/logout')

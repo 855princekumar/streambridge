@@ -1,0 +1,23 @@
+{
+  "name": "streambridge-standalone",
+  "attacks": {
+    "WEB-HEADERS": {"args": {"path": "/login"}},
+    "WEB-AUTH-LOCKOUT": {
+      "args": {
+        "path": "/api/login",
+        "body_format": "json",
+        "user_field": "user",
+        "pw_name": "password",
+        "headers": {"X-Requested-With": "streambridge"},
+        "csrf_from": "/login",
+        "csrf_field": "csrf_token"
+      }
+    },
+    "WEB-COOKIE-FLAGS": {
+      "skip": "the session cookie is set only after a successful sign-in, which the probe does not do; covered by tests/test_standalone.py against the real waitress server (HttpOnly, SameSite=Strict, Secure from the trusted proxy over HTTPS or with SB_COOKIE_SECURE=1)"
+    },
+    "WEB-CSRF": {"args": {"path": "/login"}},
+    "WEB-PATH-TRAVERSAL": {"args": {"path": "/static"}},
+    "WEB-VERBOSE-ERRORS": {"args": {"path": "/static/edge-redteam-does-not-exist-%ff"}}
+  }
+}

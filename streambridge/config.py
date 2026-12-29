@@ -28,6 +28,11 @@ QUALITY = _int('SB_QUALITY', 6, 2, 20)                      # MJPEG quantiser: 2
 IDLE_S = _int('SB_IDLE_S', 30, 5, 600)                      # stop pulling a camera this long after the last viewer
 MAX_CAMERAS = _int('SB_MAX_CAMERAS', 8, 1, 32)
 MAX_VIEWERS = _int('SB_MAX_VIEWERS', 6, 1, 50)              # per camera
+# The one proxy whose X-Forwarded-Proto and X-Forwarded-For waitress believes (EdgeShell's tunnel or a
+# TLS proxy on the node itself reach StreamBridge from 127.0.0.1). Empty: trust no proxy header at all.
+TRUSTED_PROXY = os.environ.get('SB_TRUSTED_PROXY', '127.0.0.1').strip()
+# Always mark the standalone cookies Secure (set it when a TLS proxy elsewhere forwards to StreamBridge).
+COOKIE_SECURE = os.environ.get('SB_COOKIE_SECURE', '').strip() == '1'
 TOKEN_FILE = os.path.join(DATA, 'edge-token')
 CAMERAS_FILE = os.path.join(DATA, 'cameras.json')
 

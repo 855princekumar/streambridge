@@ -1,0 +1,64 @@
+name: Red team
+
+# edge-redteam (pinned by tag) against disposable copies of StreamBridge on 127.0.0.1, with
+# no camera. Each job starts its own copy: a target started in another job is not reachable.
+#
+#   standalone  SB_STANDALONE=1, its own sign-in (profile ci/redteam.json)
+#   edgeshell   the shared-token mode used behind EdgeShell (profile ci/redteam-edgeshell.json)
+#   zap         the shared OWASP ZAP baseline against the standalone sign-in page
+#
+# The CI account gets a random throwaway password; nothing here talks to a real server.
+# Results and open findings: docs/SECURITY-TESTING.md.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    name: edge-redteam web pack (standalone mode)
+    uses: 855princekumar/edge-redteam/.github/workflows/attack-packs.yml@v0.2.0
+    with:
+      packs: web
+      target: http://127.0.0.1:8090
+      profile: ci/redteam.json
+      setup_command: >-
+        pip install -r requirements.txt &&
+        APP_DATA=/tmp/sb-redteam SB_PASSWORD="$(openssl rand -hex 16)" python run.py set-user ci-admin admin
+      start_command: >-
+        APP_DATA=/tmp/sb-redteam SB_STANDALONE=1 SB_HOST=127.0.0.1 SB_PORT=8090
+        nohup python run.py > /tmp/sb-redteam.log 2>&1 &
+      health_url: http://127.0.0.1:8090/health
+      edge_redteam_ref: v0.2.0
+
+  edgeshell:
+    name: edge-redteam web pack (behind EdgeShell, token mode)
+    uses: 855princekumar/edge-redteam/.github/workflows/attack-packs.yml@v0.2.0
+    with:
+      packs: web
+      target: http://127.0.0.1:8090
+      profile: ci/redteam-edgeshell.json
+      setup_command: pip install -r requirements.txt
+      start_command: >-
+        APP_DATA=/tmp/sb-redteam SB_TOKEN="$(openssl rand -hex 32)" SB_HOST=127.0.0.1 SB_PORT=8090
+        nohup python run.py > /tmp/sb-redteam.log 2>&1 &
+      health_url: http://127.0.0.1:8090/health
+      edge_redteam_ref: v0.2.0
+
+  zap:
+    name: Shared OWASP ZAP baseline (standalone mode)
+    uses: 855princekumar/edge-redteam/.github/workflows/zap-baseline.yml@v0.2.0
+    with:
+      target_url: http://127.0.0.1:8090/
+      setup_command: >-
+        pip install -r requirements.txt &&
+        APP_DATA=/tmp/sb-redteam SB_PASSWORD="$(openssl rand -hex 16)" python run.py set-user ci-admin admin
+      start_command: >-
+        APP_DATA=/tmp/sb-redteam SB_STANDALONE=1 SB_HOST=127.0.0.1 SB_PORT=8090
+        nohup python run.py > /tmp/sb-redteam.log 2>&1 &
+      health_url: http://127.0.0.1:8090/health
+      edge_redteam_ref: v0.2.0
