@@ -21,7 +21,7 @@ permissions:
 jobs:
   standalone:
     name: edge-redteam web pack (standalone mode)
-    uses: 855princekumar/edge-redteam/.github/workflows/attack-packs.yml@6e707fbcda2b47eb007b06e5b9a27fb883446396   # v0.2.0
+    uses: 855princekumar/edge-redteam/.github/workflows/attack-packs.yml@2ed84c44c2529e06f236c2b4deb4fcf6032df09d   # v0.3.0
     with:
       packs: web
       target: http://127.0.0.1:8090
@@ -33,11 +33,11 @@ jobs:
         APP_DATA=/tmp/sb-redteam SB_STANDALONE=1 SB_HOST=127.0.0.1 SB_PORT=8090
         nohup python run.py > /tmp/sb-redteam.log 2>&1 &
       health_url: http://127.0.0.1:8090/health
-      edge_redteam_ref: 6e707fbcda2b47eb007b06e5b9a27fb883446396   # v0.2.0
+      edge_redteam_ref: 2ed84c44c2529e06f236c2b4deb4fcf6032df09d   # v0.3.0
 
   edgeshell:
     name: edge-redteam web pack (behind EdgeShell, token mode)
-    uses: 855princekumar/edge-redteam/.github/workflows/attack-packs.yml@6e707fbcda2b47eb007b06e5b9a27fb883446396   # v0.2.0
+    uses: 855princekumar/edge-redteam/.github/workflows/attack-packs.yml@2ed84c44c2529e06f236c2b4deb4fcf6032df09d   # v0.3.0
     with:
       packs: web
       target: http://127.0.0.1:8090
@@ -47,11 +47,11 @@ jobs:
         APP_DATA=/tmp/sb-redteam SB_TOKEN="$(openssl rand -hex 32)" SB_HOST=127.0.0.1 SB_PORT=8090
         nohup python run.py > /tmp/sb-redteam.log 2>&1 &
       health_url: http://127.0.0.1:8090/health
-      edge_redteam_ref: 6e707fbcda2b47eb007b06e5b9a27fb883446396   # v0.2.0
+      edge_redteam_ref: 2ed84c44c2529e06f236c2b4deb4fcf6032df09d   # v0.3.0
 
   zap:
     name: Shared OWASP ZAP baseline (standalone mode)
-    uses: 855princekumar/edge-redteam/.github/workflows/zap-baseline.yml@6e707fbcda2b47eb007b06e5b9a27fb883446396   # v0.2.0
+    uses: 855princekumar/edge-redteam/.github/workflows/zap-baseline.yml@2ed84c44c2529e06f236c2b4deb4fcf6032df09d   # v0.3.0
     with:
       target_url: http://127.0.0.1:8090/
       setup_command: >-
@@ -61,4 +61,4 @@ jobs:
         APP_DATA=/tmp/sb-redteam SB_STANDALONE=1 SB_HOST=127.0.0.1 SB_PORT=8090
         nohup python run.py > /tmp/sb-redteam.log 2>&1 &
       health_url: http://127.0.0.1:8090/health
-      edge_redteam_ref: 6e707fbcda2b47eb007b06e5b9a27fb883446396   # v0.2.0
+      edge_redteam_ref: 2ed84c44c2529e06f236c2b4deb4fcf6032df09d   # v0.3.0
