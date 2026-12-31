@@ -199,6 +199,7 @@ runs all of it on every push.
 - **Unreleased**: fixes from the first red team run (28 Dec 2026): `X-Frame-Options: DENY` on every
   response; sign-in carries an anti-CSRF token; the session cookie is Secure behind a trusted TLS proxy
   (`SB_TRUSTED_PROXY`, `SB_COOKIE_SECURE`). See [docs/SECURITY-TESTING.md](docs/SECURITY-TESTING.md).
+- **2.4.1**: the three red team fixes: every response carries `X-Frame-Options: DENY`; the session cookie keeps `Secure` behind a trusted TLS proxy (waitress believes `X-Forwarded-Proto` only from the proxy); the sign-in form carries an anti-CSRF token. [docs/SECURITY-TESTING.md](docs/SECURITY-TESTING.md)
 - **2.4.0**: EdgeShell's look (colours, type, cards, buttons); opened by EdgeShell in a window of its own (`?popup=1`): a Close button, and Esc closes the window
 - **2.3.0**: standalone mode (`SB_STANDALONE=1`): its own sign-in, admin and viewer accounts
   (`python run.py set-user`), signed sessions; with EdgeShell nothing changes.
